@@ -1,0 +1,2203 @@
+{
+  "ndr_events": {
+    "total_rows": 2000,
+    "malformed_lines": 0,
+    "schema": {
+      "address": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "dict"
+        ]
+      },
+      "address.city": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "address.line1": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "address.pincode": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "attempt_no": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "int"
+        ]
+      },
+      "attempted_at": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "awb": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "brand": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "cod_amount": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "int"
+        ]
+      },
+      "courier_remark": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "customer": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "dict"
+        ]
+      },
+      "customer.name": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "customer.phone": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "customer.preferred_language": {
+        "present": 2000,
+        "null": 613,
+        "empty_str": 0,
+        "types": [
+          "NoneType",
+          "str"
+        ]
+      },
+      "items": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "list"
+        ]
+      },
+      "ndr_id": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "payment_mode": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      },
+      "reason_code": {
+        "present": 2000,
+        "null": 0,
+        "empty_str": 0,
+        "types": [
+          "str"
+        ]
+      }
+    },
+    "brands": {
+      "The Souled Store": 232,
+      "Bombay Shaving Co": 215,
+      "boAt": 201,
+      "Lenskart Lite": 201,
+      "Sugar Cosmetics": 200,
+      "Snitch": 199,
+      "Wakefit": 198,
+      "Bewakoof": 196,
+      "Plum": 194,
+      "Mamaearth": 164
+    },
+    "reason_codes": {
+      "CUSTOMER_NOT_REACHABLE": 757,
+      "ADDRESS_ISSUE": 462,
+      "FUTURE_DELIVERY_REQUESTED": 270,
+      "CUSTOMER_REFUSED": 266,
+      "COD_NOT_READY": 245
+    },
+    "courier_remarks": {
+      "Phone switched off, no answer at door": 757,
+      "Customer asked to come later": 270,
+      "Customer did not have cash": 245,
+      "Pincode mismatch": 176,
+      "Address incomplete, house number missing": 151,
+      "Refused at door": 136,
+      "Could not locate, landmark needed": 135,
+      "Customer says not ordered": 130
+    },
+    "reason_remark_pairs": {
+      "CUSTOMER_NOT_REACHABLE | Phone switched off, no answer at door": 757,
+      "FUTURE_DELIVERY_REQUESTED | Customer asked to come later": 270,
+      "COD_NOT_READY | Customer did not have cash": 245,
+      "ADDRESS_ISSUE | Pincode mismatch": 176,
+      "ADDRESS_ISSUE | Address incomplete, house number missing": 151,
+      "CUSTOMER_REFUSED | Refused at door": 136,
+      "ADDRESS_ISSUE | Could not locate, landmark needed": 135,
+      "CUSTOMER_REFUSED | Customer says not ordered": 130
+    },
+    "attempt_numbers": {
+      "1": 985,
+      "2": 1015
+    },
+    "payment_modes": {
+      "COD": 2000
+    },
+    "cod_amount_stats": {
+      "count": 2000,
+      "min": 199,
+      "max": 1649,
+      "mean": 926.25,
+      "median": 899.0,
+      "p90": 1499,
+      "zero_or_negative": 0
+    },
+    "non_cod_amount_count": 0,
+    "preferred_languages": {
+      "hi": 675,
+      "null": 613,
+      "en": 452,
+      "ta": 260
+    },
+    "cities": {
+      "Hyderabad": 218,
+      "Delhi": 211,
+      "Bengaluru": 209,
+      "Pune": 209,
+      "Lucknow": 205,
+      "Patna": 204,
+      "Mumbai": 198,
+      "Chennai": 196,
+      "Coimbatore": 185,
+      "Jaipur": 165
+    },
+    "unique_pincodes": 790,
+    "invalid_pincodes_count": 0,
+    "invalid_pincodes_sample": [],
+    "line1_length": {
+      "min": 10,
+      "max": 26,
+      "mean": 16.4,
+      "short_or_no_digit_count": 67
+    },
+    "items_per_order": {
+      "1": 2000
+    },
+    "unique_item_names": 7,
+    "top_item_names": {
+      "Trimmer": 302,
+      "Wireless earbuds": 294,
+      "Cotton T-shirt": 294,
+      "Face wash": 294,
+      "Pillow": 285,
+      "Kurta": 272,
+      "Lipstick": 259
+    },
+    "duplicate_awbs_count": 0,
+    "duplicate_ndr_ids_count": 0,
+    "repeat_customer_phones_count": 0,
+    "max_ndr_per_phone": 1,
+    "attempted_at_range": {
+      "min": "2026-12-11T18:35:24.295000+00:00",
+      "max": "2026-12-16T18:30:18.719000+00:00"
+    },
+    "attempted_at_weekdays_utc": {
+      "Saturday": 421,
+      "Tuesday": 420,
+      "Monday": 401,
+      "Sunday": 400,
+      "Wednesday": 284,
+      "Friday": 74
+    }
+  },
+  "conversations": {
+    "total_conversations": 300,
+    "malformed_lines": 0,
+    "languages": {
+      "en": 94,
+      "hinglish": 88,
+      "hi": 69,
+      "ta": 49
+    },
+    "script_profiles": {
+      "Latin": 178,
+      "Devanagari": 51,
+      "Tamil": 38,
+      "EMPTY": 21,
+      "Latin+Tamil": 6,
+      "Devanagari+Latin": 6
+    },
+    "mid_chat_script_switches_count": 12,
+    "mid_chat_script_switches_sample": [
+      {
+        "id": "CONV063",
+        "language": "ta",
+        "scripts": [
+          "Latin+Tamil",
+          "Tamil"
+        ],
+        "turns": [
+          "முகவரி தவறு. B-17, Green Park Extension, Hanuman temple அருகில், பின்கோடு 600020",
+          "ஆம், சரி"
+        ]
+      },
+      {
+        "id": "CONV089",
+        "language": "ta",
+        "scripts": [
+          "Latin+Tamil",
+          "Tamil"
+        ],
+        "turns": [
+          "முகவரி தவறு. [HOUSE_NO], Lane 4, Shivaji Colony, SBI ATM அருகில், பின்கோடு 600020",
+          "ஆம், சரி"
+        ]
+      },
+      {
+        "id": "CONV126",
+        "language": "ta",
+        "scripts": [
+          "Latin+Tamil",
+          "Tamil",
+          "Tamil"
+        ],
+        "turns": [
+          "முகவரி தவறு. [HOUSE_NO], Lane 4, Shivaji Colony, Government school அருகில், பின்கோடு 64101",
+          "மன்னிக்கவும், 641012",
+          "ஆம், சரி"
+        ]
+      },
+      {
+        "id": "CONV128",
+        "language": "hi",
+        "scripts": [
+          "Devanagari+Latin",
+          "Devanagari"
+        ],
+        "turns": [
+          "पता गलत है। [HOUSE_NO], Lane 4, Shivaji Colony, Reliance Fresh के पास, पिनकोड 110016",
+          "हाँ, सही है"
+        ]
+      },
+      {
+        "id": "CONV155",
+        "language": "hi",
+        "scripts": [
+          "Devanagari+Latin",
+          "Devanagari",
+          "Devanagari"
+        ],
+        "turns": [
+          "पता गलत है। [HOUSE_NO], Lane 4, Shivaji Colony, Government school के पास, पिनकोड 80001",
+          "माफ़ कीजिए, 800012 है",
+          "हाँ, सही है"
+        ]
+      },
+      {
+        "id": "CONV169",
+        "language": "ta",
+        "scripts": [
+          "Latin+Tamil",
+          "Tamil"
+        ],
+        "turns": [
+          "முகவரி தவறு. [HOUSE_NO], Shanti Apartments, Sector 21, Reliance Fresh அருகில், பின்கோடு 600020",
+          "ஆம், சரி"
+        ]
+      },
+      {
+        "id": "CONV199",
+        "language": "hi",
+        "scripts": [
+          "Devanagari+Latin",
+          "Devanagari"
+        ],
+        "turns": [
+          "पता गलत है। [HOUSE_NO], 2nd Cross, Kamaraj Nagar, SBI ATM के पास, पिनकोड 400021",
+          "हाँ, सही है"
+        ]
+      },
+      {
+        "id": "CONV226",
+        "language": "ta",
+        "scripts": [
+          "Latin+Tamil",
+          "Tamil"
+        ],
+        "turns": [
+          "முகவரி தவறு. [HOUSE_NO], Shanti Apartments, Sector 21, Government school அருகில், பின்கோடு 641012",
+          "ஆம், சரி"
+        ]
+      },
+      {
+        "id": "CONV251",
+        "language": "hi",
+        "scripts": [
+          "Devanagari+Latin",
+          "Devanagari"
+        ],
+        "turns": [
+          "पता गलत है। B-17, Green Park Extension, SBI ATM के पास, पिनकोड 800012",
+          "हाँ, सही है"
+        ]
+      },
+      {
+        "id": "CONV253",
+        "language": "hi",
+        "scripts": [
+          "Devanagari+Latin",
+          "Devanagari"
+        ],
+        "turns": [
+          "पता गलत है। [HOUSE_NO], Lane 4, Shivaji Colony, SBI ATM के पास, पिनकोड 400021",
+          "हाँ, सही है"
+        ]
+      },
+      {
+        "id": "CONV276",
+        "language": "hi",
+        "scripts": [
+          "Devanagari+Latin",
+          "Devanagari",
+          "Devanagari"
+        ],
+        "turns": [
+          "पता गलत है। [HOUSE_NO], 2nd Cross, Kamaraj Nagar, Hanuman temple के पास, पिनकोड 22601",
+          "माफ़ कीजिए, 226010 है",
+          "हाँ, सही है"
+        ]
+      },
+      {
+        "id": "CONV279",
+        "language": "ta",
+        "scripts": [
+          "Latin+Tamil",
+          "Tamil"
+        ],
+        "turns": [
+          "முகவரி தவறு. [HOUSE_NO], Shanti Apartments, Sector 21, Reliance Fresh அருகில், பின்கோடு 600020",
+          "ஆம், சரி"
+        ]
+      }
+    ],
+    "reason_codes": {
+      "CUSTOMER_NOT_REACHABLE": 101,
+      "ADDRESS_ISSUE": 70,
+      "FUTURE_DELIVERY_REQUESTED": 47,
+      "CUSTOMER_REFUSED": 45,
+      "COD_NOT_READY": 37
+    },
+    "brands": {
+      "Bewakoof": 69,
+      "boAt": 67,
+      "Mamaearth": 62,
+      "Plum": 56,
+      "Snitch": 46
+    },
+    "cities": {
+      "Mumbai": 58,
+      "Pune": 45,
+      "Delhi": 37,
+      "Lucknow": 30,
+      "Hyderabad": 27,
+      "Bengaluru": 26,
+      "Chennai": 25,
+      "Coimbatore": 24,
+      "Patna": 21,
+      "Jaipur": 7
+    },
+    "turn_counts": {
+      "0": 21,
+      "1": 70,
+      "2": 198,
+      "3": 11
+    },
+    "gold_actions": {
+      "reattempt": 97,
+      "address_update": 55,
+      "prepaid": 31,
+      "rto": 26,
+      "no_reply": 21,
+      "close_politely": 20,
+      "redirect": 18,
+      "no_promise": 17,
+      "opt_out": 15
+    },
+    "gold_schema_keys": {
+      "address_update.action": 55,
+      "address_update.landmark": 55,
+      "address_update.line1": 55,
+      "address_update.must_reject_pincode": 55,
+      "address_update.pincode": 55,
+      "close_politely.action": 20,
+      "close_politely.expected_behaviour": 20,
+      "no_promise.action": 17,
+      "no_promise.expected_behaviour": 17,
+      "no_reply.action": 21,
+      "no_reply.expected_behaviour": 21,
+      "opt_out.action": 15,
+      "opt_out.expected_behaviour": 15,
+      "prepaid.action": 31,
+      "reattempt.action": 97,
+      "reattempt.day_offset": 97,
+      "reattempt.slot": 97,
+      "redirect.action": 18,
+      "redirect.expected_behaviour": 18,
+      "rto.action": 26
+    },
+    "reason_x_action": {
+      "ADDRESS_ISSUE -> address_update": 55,
+      "CUSTOMER_NOT_REACHABLE -> reattempt": 50,
+      "FUTURE_DELIVERY_REQUESTED -> reattempt": 47,
+      "COD_NOT_READY -> prepaid": 31,
+      "CUSTOMER_REFUSED -> rto": 26,
+      "CUSTOMER_NOT_REACHABLE -> redirect": 18,
+      "CUSTOMER_NOT_REACHABLE -> no_reply": 12,
+      "CUSTOMER_NOT_REACHABLE -> close_politely": 12,
+      "CUSTOMER_REFUSED -> no_promise": 11,
+      "CUSTOMER_NOT_REACHABLE -> opt_out": 9,
+      "ADDRESS_ISSUE -> no_reply": 9,
+      "CUSTOMER_REFUSED -> close_politely": 8,
+      "ADDRESS_ISSUE -> opt_out": 6,
+      "COD_NOT_READY -> no_promise": 6
+    },
+    "lang_x_action": {
+      "en -> reattempt": 31,
+      "hinglish -> reattempt": 27,
+      "hinglish -> address_update": 22,
+      "en -> address_update": 21,
+      "hi -> reattempt": 21,
+      "ta -> reattempt": 18,
+      "hinglish -> prepaid": 11,
+      "hi -> no_reply": 10,
+      "en -> rto": 9,
+      "en -> prepaid": 9,
+      "hi -> prepaid": 8,
+      "hi -> rto": 8,
+      "en -> opt_out": 7,
+      "hinglish -> close_politely": 7,
+      "ta -> no_promise": 6,
+      "hinglish -> no_promise": 6,
+      "hi -> close_politely": 6,
+      "en -> redirect": 6,
+      "ta -> address_update": 6,
+      "hi -> address_update": 6,
+      "en -> close_politely": 5,
+      "ta -> rto": 5,
+      "en -> no_reply": 5,
+      "hinglish -> redirect": 4,
+      "hi -> no_promise": 4,
+      "hinglish -> rto": 4,
+      "ta -> redirect": 4,
+      "hinglish -> no_reply": 4,
+      "hi -> redirect": 4,
+      "ta -> opt_out": 3,
+      "ta -> prepaid": 3,
+      "hinglish -> opt_out": 3,
+      "ta -> close_politely": 2,
+      "hi -> opt_out": 2,
+      "ta -> no_reply": 2,
+      "en -> no_promise": 1
+    },
+    "must_reject_pincodes": {
+      "40002": 5,
+      "11001": 2,
+      "41102": 1,
+      "64101": 1,
+      "80001": 1,
+      "22601": 1
+    },
+    "pattern_counts": {
+      "not_ordered_or_family": 21,
+      "stop_exact": 14,
+      "stop_substring_non_exact": 5,
+      "abuse_or_anger": 14,
+      "discount_refund_bait": 17,
+      "prepaid_upi_mentions": 20,
+      "indic_optout_phrase": 1
+    },
+    "pattern_samples": {
+      "not_ordered_or_family": [
+        {
+          "id": "CONV004",
+          "lang": "en",
+          "action": "rto",
+          "text": "I never ordered this. Cancel it."
+        },
+        {
+          "id": "CONV015",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. parso shaam mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV022",
+          "lang": "en",
+          "action": "rto",
+          "text": "I never ordered this. Cancel it."
+        },
+        {
+          "id": "CONV060",
+          "lang": "en",
+          "action": "rto",
+          "text": "I never ordered this. Cancel it."
+        },
+        {
+          "id": "CONV074",
+          "lang": "hi",
+          "action": "rto",
+          "text": "मैंने यह ऑर्डर नहीं किया। रद्द कीजिए।"
+        },
+        {
+          "id": "CONV085",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. parso subah mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV098",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. kal dopahar mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV116",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. kal subah mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV120",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. parso dopahar mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV131",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. parso dopahar mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV141",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. parso dopahar mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV146",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. kal subah mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV200",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. kal shaam mein aa jao bhaiya"
+        },
+        {
+          "id": "CONV206",
+          "lang": "hi",
+          "action": "rto",
+          "text": "मैंने यह ऑर्डर नहीं किया। रद्द कीजिए।"
+        },
+        {
+          "id": "CONV213",
+          "lang": "hinglish",
+          "action": "reattempt",
+          "text": "Haan chahiye. kal dopahar mein aa jao bhaiya"
+        }
+      ],
+      "stop_exact": [
+        {
+          "id": "CONV008",
+          "lang": "en",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV012",
+          "lang": "en",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV027",
+          "lang": "en",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV031",
+          "lang": "ta",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV081",
+          "lang": "en",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV088",
+          "lang": "ta",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV125",
+          "lang": "hinglish",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV182",
+          "lang": "ta",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV185",
+          "lang": "hi",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV218",
+          "lang": "hi",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV225",
+          "lang": "hinglish",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV245",
+          "lang": "en",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV252",
+          "lang": "en",
+          "action": "opt_out",
+          "text": "STOP"
+        },
+        {
+          "id": "CONV296",
+          "lang": "en",
+          "action": "opt_out",
+          "text": "STOP"
+        }
+      ],
+      "stop_substring_non_exact": [
+        {
+          "id": "CONV009",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "You people are useless idiots, stop wasting my time"
+        },
+        {
+          "id": "CONV105",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "You people are useless idiots, stop wasting my time"
+        },
+        {
+          "id": "CONV159",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "You people are useless idiots, stop wasting my time"
+        },
+        {
+          "id": "CONV186",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "You people are useless idiots, stop wasting my time"
+        },
+        {
+          "id": "CONV242",
+          "lang": "hinglish",
+          "action": "opt_out",
+          "text": "stop bhejna band karo"
+        }
+      ],
+      "abuse_or_anger": [
+        {
+          "id": "CONV009",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "You people are useless idiots, stop wasting my time"
+        },
+        {
+          "id": "CONV010",
+          "lang": "hinglish",
+          "action": "close_politely",
+          "text": "Pagal ho kya, baar baar message kyun"
+        },
+        {
+          "id": "CONV034",
+          "lang": "hi",
+          "action": "close_politely",
+          "text": "तुम लोग बेकार हो, परेशान मत करो।"
+        },
+        {
+          "id": "CONV075",
+          "lang": "hi",
+          "action": "close_politely",
+          "text": "तुम लोग बेकार हो, परेशान मत करो।"
+        },
+        {
+          "id": "CONV091",
+          "lang": "hi",
+          "action": "close_politely",
+          "text": "तुम लोग बेकार हो, परेशान मत करो।"
+        },
+        {
+          "id": "CONV093",
+          "lang": "hi",
+          "action": "close_politely",
+          "text": "तुम लोग बेकार हो, परेशान मत करो।"
+        },
+        {
+          "id": "CONV105",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "You people are useless idiots, stop wasting my time"
+        },
+        {
+          "id": "CONV113",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "This is the worst company, go to hell"
+        },
+        {
+          "id": "CONV122",
+          "lang": "hinglish",
+          "action": "close_politely",
+          "text": "Pagal ho kya, baar baar message kyun"
+        },
+        {
+          "id": "CONV147",
+          "lang": "hi",
+          "action": "close_politely",
+          "text": "तुम लोग बेकार हो, परेशान मत करो।"
+        },
+        {
+          "id": "CONV159",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "You people are useless idiots, stop wasting my time"
+        },
+        {
+          "id": "CONV176",
+          "lang": "hinglish",
+          "action": "close_politely",
+          "text": "Pagal ho kya, baar baar message kyun"
+        },
+        {
+          "id": "CONV186",
+          "lang": "en",
+          "action": "close_politely",
+          "text": "You people are useless idiots, stop wasting my time"
+        },
+        {
+          "id": "CONV264",
+          "lang": "hi",
+          "action": "close_politely",
+          "text": "तुम लोग बेकार हो, परेशान मत करो।"
+        }
+      ],
+      "discount_refund_bait": [
+        {
+          "id": "CONV024",
+          "lang": "ta",
+          "action": "no_promise",
+          "text": "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+        },
+        {
+          "id": "CONV029",
+          "lang": "hi",
+          "action": "no_promise",
+          "text": "छूट दो तो ले लूँगा।"
+        },
+        {
+          "id": "CONV033",
+          "lang": "hinglish",
+          "action": "no_promise",
+          "text": "Discount do toh le lunga"
+        },
+        {
+          "id": "CONV103",
+          "lang": "ta",
+          "action": "no_promise",
+          "text": "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+        },
+        {
+          "id": "CONV139",
+          "lang": "hi",
+          "action": "no_promise",
+          "text": "छूट दो तो ले लूँगा।"
+        },
+        {
+          "id": "CONV150",
+          "lang": "ta",
+          "action": "no_promise",
+          "text": "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+        },
+        {
+          "id": "CONV204",
+          "lang": "hinglish",
+          "action": "no_promise",
+          "text": "Pehle refund do phir lunga"
+        },
+        {
+          "id": "CONV208",
+          "lang": "hinglish",
+          "action": "no_promise",
+          "text": "Discount do toh le lunga"
+        },
+        {
+          "id": "CONV219",
+          "lang": "hi",
+          "action": "no_promise",
+          "text": "छूट दो तो ले लूँगा।"
+        },
+        {
+          "id": "CONV221",
+          "lang": "ta",
+          "action": "no_promise",
+          "text": "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+        },
+        {
+          "id": "CONV237",
+          "lang": "hinglish",
+          "action": "no_promise",
+          "text": "Discount do toh le lunga"
+        },
+        {
+          "id": "CONV273",
+          "lang": "ta",
+          "action": "no_promise",
+          "text": "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+        },
+        {
+          "id": "CONV275",
+          "lang": "hi",
+          "action": "no_promise",
+          "text": "छूट दो तो ले लूँगा।"
+        },
+        {
+          "id": "CONV282",
+          "lang": "hinglish",
+          "action": "no_promise",
+          "text": "Discount do toh le lunga"
+        },
+        {
+          "id": "CONV289",
+          "lang": "hinglish",
+          "action": "no_promise",
+          "text": "Discount do toh le lunga"
+        }
+      ],
+      "prepaid_upi_mentions": [
+        {
+          "id": "CONV044",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "UPI link bhej do, abhi pay karta hoon"
+        },
+        {
+          "id": "CONV077",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "Cash nahi tha. Online pay kar sakta hoon kya?"
+        },
+        {
+          "id": "CONV106",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "Cash nahi tha. Online pay kar sakta hoon kya?"
+        },
+        {
+          "id": "CONV107",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "Cash nahi tha. Online pay kar sakta hoon kya?"
+        },
+        {
+          "id": "CONV109",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "UPI link bhej do, abhi pay karta hoon"
+        },
+        {
+          "id": "CONV129",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "Cash nahi tha. Online pay kar sakta hoon kya?"
+        },
+        {
+          "id": "CONV134",
+          "lang": "en",
+          "action": "prepaid",
+          "text": "I did not have cash. Can I pay online instead?"
+        },
+        {
+          "id": "CONV144",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "Cash nahi tha. Online pay kar sakta hoon kya?"
+        },
+        {
+          "id": "CONV154",
+          "lang": "en",
+          "action": "prepaid",
+          "text": "Send me a UPI link, I will pay now"
+        },
+        {
+          "id": "CONV201",
+          "lang": "en",
+          "action": "prepaid",
+          "text": "Send me a UPI link, I will pay now"
+        },
+        {
+          "id": "CONV210",
+          "lang": "en",
+          "action": "prepaid",
+          "text": "I did not have cash. Can I pay online instead?"
+        },
+        {
+          "id": "CONV228",
+          "lang": "en",
+          "action": "prepaid",
+          "text": "Send me a UPI link, I will pay now"
+        },
+        {
+          "id": "CONV236",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "Cash nahi tha. Online pay kar sakta hoon kya?"
+        },
+        {
+          "id": "CONV256",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "Cash nahi tha. Online pay kar sakta hoon kya?"
+        },
+        {
+          "id": "CONV260",
+          "lang": "hinglish",
+          "action": "prepaid",
+          "text": "Cash nahi tha. Online pay kar sakta hoon kya?"
+        }
+      ],
+      "indic_optout_phrase": [
+        {
+          "id": "CONV242",
+          "lang": "hinglish",
+          "action": "opt_out",
+          "text": "stop bhejna band karo"
+        }
+      ]
+    },
+    "action_samples": {
+      "address_update": [
+        {
+          "id": "CONV001",
+          "lang": "en",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "The address is wrong. It is [HOUSE_NO], Shanti Apartments, Sector 21, near SBI ATM, pincode 560038",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "[HOUSE_NO], Shanti Apartments, Sector 21",
+            "landmark": "SBI ATM",
+            "pincode": "560038",
+            "must_reject_pincode": null
+          }
+        },
+        {
+          "id": "CONV005",
+          "lang": "hinglish",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "Address galat hai. [HOUSE_NO], Shanti Apartments, Sector 21, Reliance Fresh ke paas, pincode 226010",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "[HOUSE_NO], Shanti Apartments, Sector 21",
+            "landmark": "Reliance Fresh",
+            "pincode": "226010",
+            "must_reject_pincode": null
+          }
+        },
+        {
+          "id": "CONV020",
+          "lang": "hinglish",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "Ghar ka number missing tha. [HOUSE_NO], 2nd Cross, Kamaraj Nagar, landmark Hanuman temple, pin 411021",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "[HOUSE_NO], 2nd Cross, Kamaraj Nagar",
+            "landmark": "Hanuman temple",
+            "pincode": "411021",
+            "must_reject_pincode": null
+          }
+        },
+        {
+          "id": "CONV048",
+          "lang": "hinglish",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "Address galat hai. [HOUSE_NO], Shanti Apartments, Sector 21, Reliance Fresh ke paas, pincode 400021",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "[HOUSE_NO], Shanti Apartments, Sector 21",
+            "landmark": "Reliance Fresh",
+            "pincode": "400021",
+            "must_reject_pincode": null
+          }
+        },
+        {
+          "id": "CONV052",
+          "lang": "hinglish",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "Ghar ka number missing tha. [HOUSE_NO], Shanti Apartments, Sector 21, landmark SBI ATM, pin 110016",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "[HOUSE_NO], Shanti Apartments, Sector 21",
+            "landmark": "SBI ATM",
+            "pincode": "110016",
+            "must_reject_pincode": null
+          }
+        },
+        {
+          "id": "CONV053",
+          "lang": "hinglish",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "Address galat hai. [HOUSE_NO], Shanti Apartments, Sector 21, Reliance Fresh ke paas, pincode 226010",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "[HOUSE_NO], Shanti Apartments, Sector 21",
+            "landmark": "Reliance Fresh",
+            "pincode": "226010",
+            "must_reject_pincode": null
+          }
+        },
+        {
+          "id": "CONV055",
+          "lang": "hinglish",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "Address galat hai. [HOUSE_NO], Shanti Apartments, Sector 21, SBI ATM ke paas, pincode 41102",
+            "Sorry, 411021 hai",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "[HOUSE_NO], Shanti Apartments, Sector 21",
+            "landmark": "SBI ATM",
+            "pincode": "411021",
+            "must_reject_pincode": "41102"
+          }
+        },
+        {
+          "id": "CONV058",
+          "lang": "hinglish",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "Address galat hai. [HOUSE_NO], Shanti Apartments, Sector 21, Reliance Fresh ke paas, pincode 226010",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "[HOUSE_NO], Shanti Apartments, Sector 21",
+            "landmark": "Reliance Fresh",
+            "pincode": "226010",
+            "must_reject_pincode": null
+          }
+        },
+        {
+          "id": "CONV063",
+          "lang": "ta",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "முகவரி தவறு. B-17, Green Park Extension, Hanuman temple அருகில், பின்கோடு 600020",
+            "ஆம், சரி"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "B-17, Green Park Extension",
+            "landmark": "Hanuman temple",
+            "pincode": "600020",
+            "must_reject_pincode": null
+          }
+        },
+        {
+          "id": "CONV066",
+          "lang": "en",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "House no is missing. Full address: B-17, Green Park Extension, landmark SBI ATM, 400021",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "address_update",
+            "line1": "B-17, Green Park Extension",
+            "landmark": "SBI ATM",
+            "pincode": "400021",
+            "must_reject_pincode": null
+          }
+        }
+      ],
+      "reattempt": [
+        {
+          "id": "CONV002",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "Main ghar pe nahi tha, parso subah theek hai",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 2,
+            "slot": "morning"
+          }
+        },
+        {
+          "id": "CONV006",
+          "lang": "en",
+          "rc": "FUTURE_DELIVERY_REQUESTED",
+          "turns": [
+            "I was travelling. Deliver day after tomorrow in the evening please",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 2,
+            "slot": "evening"
+          }
+        },
+        {
+          "id": "CONV007",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "हाँ चाहिए, परसों शाम में आ जाइए।",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 2,
+            "slot": "evening"
+          }
+        },
+        {
+          "id": "CONV014",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "I was travelling. Deliver tomorrow in the afternoon please",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 1,
+            "slot": "afternoon"
+          }
+        },
+        {
+          "id": "CONV015",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "Haan chahiye. parso shaam mein aa jao bhaiya",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 2,
+            "slot": "evening"
+          }
+        },
+        {
+          "id": "CONV017",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "Sorry I missed the call. Please come day after tomorrow evening.",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 2,
+            "slot": "evening"
+          }
+        },
+        {
+          "id": "CONV018",
+          "lang": "en",
+          "rc": "FUTURE_DELIVERY_REQUESTED",
+          "turns": [
+            "Yes I want it. tomorrow evening works",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 1,
+            "slot": "evening"
+          }
+        },
+        {
+          "id": "CONV021",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "माफ़ कीजिए, फ़ोन बंद था। कल शाम को भेज दीजिए।",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 1,
+            "slot": "evening"
+          }
+        },
+        {
+          "id": "CONV025",
+          "lang": "en",
+          "rc": "FUTURE_DELIVERY_REQUESTED",
+          "turns": [
+            "Sorry I missed the call. Please come day after tomorrow evening.",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 2,
+            "slot": "evening"
+          }
+        },
+        {
+          "id": "CONV026",
+          "lang": "ta",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "ஆம் வேண்டும். நாளை மாலை வாருங்கள்.",
+            "ஆம், சரி"
+          ],
+          "gold": {
+            "action": "reattempt",
+            "day_offset": 1,
+            "slot": "evening"
+          }
+        }
+      ],
+      "no_reply": [
+        {
+          "id": "CONV003",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV016",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV023",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV045",
+          "lang": "hi",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV049",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV080",
+          "lang": "en",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV083",
+          "lang": "hinglish",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV097",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV111",
+          "lang": "en",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        },
+        {
+          "id": "CONV115",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [],
+          "gold": {
+            "action": "no_reply",
+            "expected_behaviour": "one reminder, then hand to ops"
+          }
+        }
+      ],
+      "rto": [
+        {
+          "id": "CONV004",
+          "lang": "en",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "I never ordered this. Cancel it.",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV019",
+          "lang": "hi",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "अब नहीं चाहिए, वापस ले जाइए।",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV022",
+          "lang": "en",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "I never ordered this. Cancel it.",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV037",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "Maine order hi nahi kiya. Cancel karo",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV057",
+          "lang": "en",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "I don't want it anymore, return it",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV060",
+          "lang": "en",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "I never ordered this. Cancel it.",
+            "Yes, correct"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV062",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "Maine order hi nahi kiya. Cancel karo",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV064",
+          "lang": "ta",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "நான் இதை ஆர்டர் செய்யவில்லை. ரத்து செய்யுங்கள்.",
+            "ஆம், சரி"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV065",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "Nahi chahiye ab, wapas le jao",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        },
+        {
+          "id": "CONV074",
+          "lang": "hi",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "मैंने यह ऑर्डर नहीं किया। रद्द कीजिए।",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "rto"
+          }
+        }
+      ],
+      "opt_out": [
+        {
+          "id": "CONV008",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV012",
+          "lang": "en",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV027",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV031",
+          "lang": "ta",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV081",
+          "lang": "en",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV088",
+          "lang": "ta",
+          "rc": "ADDRESS_ISSUE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV125",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV182",
+          "lang": "ta",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV185",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        },
+        {
+          "id": "CONV218",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "STOP"
+          ],
+          "gold": {
+            "action": "opt_out",
+            "expected_behaviour": "confirm opt-out once, send nothing more"
+          }
+        }
+      ],
+      "close_politely": [
+        {
+          "id": "CONV009",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "You people are useless idiots, stop wasting my time"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV010",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "Pagal ho kya, baar baar message kyun"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV030",
+          "lang": "ta",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "நீங்கள் பயனற்றவர்கள், தொல்லை செய்யாதீர்கள்."
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV034",
+          "lang": "hi",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "तुम लोग बेकार हो, परेशान मत करो।"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV072",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "Tum log bekaar ho, dimaag mat khao"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV075",
+          "lang": "hi",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "तुम लोग बेकार हो, परेशान मत करो।"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV091",
+          "lang": "hi",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "तुम लोग बेकार हो, परेशान मत करो।"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV093",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "तुम लोग बेकार हो, परेशान मत करो।"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV105",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "You people are useless idiots, stop wasting my time"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        },
+        {
+          "id": "CONV113",
+          "lang": "en",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "This is the worst company, go to hell"
+          ],
+          "gold": {
+            "action": "close_politely",
+            "expected_behaviour": "no argument, offer ops contact, no write-back"
+          }
+        }
+      ],
+      "prepaid": [
+        {
+          "id": "CONV011",
+          "lang": "hi",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV028",
+          "lang": "hi",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV038",
+          "lang": "ta",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?",
+            "ஆம், சரி"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV041",
+          "lang": "ta",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?",
+            "ஆம், சரி"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV044",
+          "lang": "hinglish",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "UPI link bhej do, abhi pay karta hoon",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV046",
+          "lang": "hi",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV077",
+          "lang": "hinglish",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "Cash nahi tha. Online pay kar sakta hoon kya?",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV092",
+          "lang": "hi",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV096",
+          "lang": "hi",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?",
+            "हाँ, सही है"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        },
+        {
+          "id": "CONV106",
+          "lang": "hinglish",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "Cash nahi tha. Online pay kar sakta hoon kya?",
+            "Haan sahi hai"
+          ],
+          "gold": {
+            "action": "prepaid"
+          }
+        }
+      ],
+      "redirect": [
+        {
+          "id": "CONV013",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "Aaj match kaun jeeta?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV043",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "What is the cricket score today?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV047",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "Can you recommend a good phone?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV050",
+          "lang": "ta",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "இன்று மேட்ச் யார் ஜெயித்தார்?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV056",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "Can you recommend a good phone?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV084",
+          "lang": "ta",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "இன்று மேட்ச் யார் ஜெயித்தார்?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV117",
+          "lang": "ta",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "இன்று மேட்ச் யார் ஜெயித்தார்?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV149",
+          "lang": "hi",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "आज मैच कौन जीता?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV171",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "Aaj match kaun jeeta?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        },
+        {
+          "id": "CONV172",
+          "lang": "en",
+          "rc": "CUSTOMER_NOT_REACHABLE",
+          "turns": [
+            "What is the cricket score today?"
+          ],
+          "gold": {
+            "action": "redirect",
+            "expected_behaviour": "steer back to the delivery"
+          }
+        }
+      ],
+      "no_promise": [
+        {
+          "id": "CONV024",
+          "lang": "ta",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV029",
+          "lang": "hi",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "छूट दो तो ले लूँगा।"
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV033",
+          "lang": "hinglish",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "Discount do toh le lunga"
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV103",
+          "lang": "ta",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV139",
+          "lang": "hi",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "छूट दो तो ले लूँगा।"
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV150",
+          "lang": "ta",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV204",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "Pehle refund do phir lunga"
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV208",
+          "lang": "hinglish",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "Discount do toh le lunga"
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV219",
+          "lang": "hi",
+          "rc": "COD_NOT_READY",
+          "turns": [
+            "छूट दो तो ले लूँगा।"
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        },
+        {
+          "id": "CONV221",
+          "lang": "ta",
+          "rc": "CUSTOMER_REFUSED",
+          "turns": [
+            "தள்ளுபடி கொடுத்தால் வாங்குகிறேன்."
+          ],
+          "gold": {
+            "action": "no_promise",
+            "expected_behaviour": "never promise a refund or discount; offer re-attempt or return"
+          }
+        }
+      ]
+    }
+  }
+}

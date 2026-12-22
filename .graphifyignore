@@ -1,0 +1,7 @@
+data/pilot_pack/
+.env*
+.venv/
+__pycache__/
+node_modules/
+.git/
+graphify-out/

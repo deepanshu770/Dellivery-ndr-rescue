@@ -1,0 +1,9 @@
+.env.local
+.env
+*.key
+__pycache__/
+.venv/
+graphify-out/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
