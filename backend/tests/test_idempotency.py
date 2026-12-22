@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from app.core.security import hash_tenant_key
+from app.core.security import PiiViolationError, assert_pii_free, hash_tenant_key
 from app.domain.enums import TmsActionType
 from app.domain.idempotency import build_idempotency_key, canonicalize_payload
 
@@ -80,3 +80,17 @@ def test_canonicalize_payload_is_deterministic() -> None:
     c1 = canonicalize_payload({"b": 2, "a": {"d": 4, "c": 3}})
     c2 = canonicalize_payload({"a": {"c": 3, "d": 4}, "b": 2})
     assert c1 == c2 == '{"a":{"c":3,"d":4},"b":2}'
+
+
+def test_phone_pattern_hex_boundary_ignores_sha256_and_catches_real_mobile() -> None:
+    # 64-char SHA-256 hex digest containing 10 consecutive [6-9]\d{9} digits
+    digest = "a1b2c3d49876543210e5f6" + "0" * 42
+    assert len(digest) == 64
+    assert_pii_free(f"Idempotency key {digest}", {"idempotency_key": digest})
+
+    # Real Indian mobile numbers (plain and +91 prefixed) must still fail
+    with pytest.raises(PiiViolationError):
+        assert_pii_free("Call " + "98765" + "43210")
+
+    with pytest.raises(PiiViolationError):
+        assert_pii_free("Reach at +91 98765" + "43210")

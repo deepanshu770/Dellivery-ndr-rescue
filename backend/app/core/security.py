@@ -9,7 +9,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
-PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)")
+PHONE_PATTERN = re.compile(r"(?<![0-9a-fA-F])(?:\+?91[\s-]?)?[6-9]\d{9}(?![0-9a-fA-F])")
 EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 BEARER_PATTERN = re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{8,}", re.IGNORECASE)
 API_KEY_PATTERN = re.compile(r"\b(?:sk|dlv|tms)_[A-Za-z0-9_\-]{12,}\b")

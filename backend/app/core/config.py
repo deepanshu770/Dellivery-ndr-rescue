@@ -30,6 +30,17 @@ class Settings(BaseSettings):
     tms_backoff_max_seconds: float = 8.0
     pincode_cache_ttl_days: int = 7
 
+    # LLM Provider settings (Gemini + INR cost tracking)
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_fallback_model: str = "gemini-2.5-flash-lite"
+    gemini_timeout_seconds: float = 20.0
+    llm_usd_to_inr: float = 86.0
+    gemini_input_usd_per_1m: float = 0.30
+    gemini_output_usd_per_1m: float = 2.50
+    gemini_fallback_input_usd_per_1m: float = 0.10
+    gemini_fallback_output_usd_per_1m: float = 0.40
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
