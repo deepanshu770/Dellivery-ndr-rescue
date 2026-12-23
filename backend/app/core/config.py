@@ -41,6 +41,17 @@ class Settings(BaseSettings):
     gemini_fallback_input_usd_per_1m: float = 0.10
     gemini_fallback_output_usd_per_1m: float = 0.40
 
+    # API, Eval Hooks, Tenant Key Vault, and Reminder Worker settings
+    enable_eval_hooks: bool = False
+    enable_reminder_worker: bool = False
+    tms_api_key: str | None = None
+    key_encryption_secret: str | None = None
+    key_vault_ttl_seconds: int = 86400
+    reminder_inactivity_minutes: int = 30
+    reminder_escalation_minutes: int = 90
+    reminder_sweep_interval_seconds: int = 60
+    cors_allow_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

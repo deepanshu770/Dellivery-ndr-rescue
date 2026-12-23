@@ -4,8 +4,9 @@ import asyncio
 from typing import Any
 
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.db import get_session_factory
+from app.core.db import create_engine_and_sessionmaker
 from app.domain.enums import LanguageCode, TmsActionType
 from app.models.tenant import BrandConfig
 
@@ -108,24 +109,33 @@ BRAND_SEED_DATA: list[dict[str, Any]] = [
 ]
 
 
-async def seed_brands() -> int:
+async def seed_brands(
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> int:
     """Upsert all 10 verified pilot brands into brand_configs idempotently."""
-    session_factory = get_session_factory()
-    async with session_factory() as session:
-        async with session.begin():
-            for row in BRAND_SEED_DATA:
-                stmt = insert(BrandConfig).values(**row)
-                stmt = stmt.on_conflict_do_update(
-                    index_elements=[BrandConfig.brand_name],
-                    set_={
-                        "tone": stmt.excluded.tone,
-                        "allowed_actions": stmt.excluded.allowed_actions,
-                        "supported_languages": stmt.excluded.supported_languages,
-                        "default_language": stmt.excluded.default_language,
-                        "custom_rules": stmt.excluded.custom_rules,
-                    },
-                )
-                await session.execute(stmt)
+    owns_engine = session_factory is None
+    engine = None
+    if session_factory is None:
+        engine, session_factory = create_engine_and_sessionmaker()
+    try:
+        async with session_factory() as session:
+            async with session.begin():
+                for row in BRAND_SEED_DATA:
+                    stmt = insert(BrandConfig).values(**row)
+                    stmt = stmt.on_conflict_do_update(
+                        index_elements=[BrandConfig.brand_name],
+                        set_={
+                            "tone": stmt.excluded.tone,
+                            "allowed_actions": stmt.excluded.allowed_actions,
+                            "supported_languages": stmt.excluded.supported_languages,
+                            "default_language": stmt.excluded.default_language,
+                            "custom_rules": stmt.excluded.custom_rules,
+                        },
+                    )
+                    await session.execute(stmt)
+    finally:
+        if owns_engine and engine is not None:
+            await engine.dispose()
     return len(BRAND_SEED_DATA)
 
 

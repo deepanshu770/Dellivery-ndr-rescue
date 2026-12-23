@@ -5,13 +5,13 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import assert_pii_free
-from app.domain.enums import EventActor, HandlerMode
+from app.domain.enums import EventActor, HandlerMode, MessageDirection
 from app.domain.fsm import NON_TERMINAL_STATES
-from app.models.conversation import Conversation
+from app.models.conversation import Conversation, Message
 from app.models.ledger import ShipmentEvent
 
 
@@ -81,10 +81,52 @@ async def claim_reminder_candidates(
     if tenant_key_hash is not None:
         stmt = stmt.where(Conversation.tenant_key_hash == tenant_key_hash)
     if stale_before is not None:
-        stmt = stmt.where(Conversation.updated_at <= stale_before)
+        last_outbound_subq = (
+            select(func.max(Message.created_at))
+            .where(
+                Message.conversation_id == Conversation.id,
+                Message.direction == MessageDirection.OUTBOUND,
+            )
+            .scalar_subquery()
+        )
+        stmt = stmt.where(func.coalesce(last_outbound_subq, Conversation.updated_at) <= stale_before)
 
     stmt = (
         stmt.order_by(Conversation.created_at.asc(), Conversation.id.asc())
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def claim_escalation_candidates(
+    session: AsyncSession,
+    *,
+    reminder_before: datetime,
+    tenant_key_hash: str | None = None,
+    limit: int = 50,
+) -> list[Conversation]:
+    """Claim open BOT conversations reminded before cutoff with no subsequent inbound reply."""
+    inbound_after_reminder = exists(
+        select(1).where(
+            Message.conversation_id == Conversation.id,
+            Message.direction == MessageDirection.INBOUND,
+            Message.created_at > Conversation.reminder_sent_at,
+        )
+    )
+    stmt = select(Conversation).where(
+        Conversation.fsm_state.in_(tuple(NON_TERMINAL_STATES)),
+        Conversation.handler_mode == HandlerMode.BOT,
+        Conversation.reminder_sent_at.is_not(None),
+        Conversation.reminder_sent_at <= reminder_before,
+        ~inbound_after_reminder,
+    )
+    if tenant_key_hash is not None:
+        stmt = stmt.where(Conversation.tenant_key_hash == tenant_key_hash)
+
+    stmt = (
+        stmt.order_by(Conversation.reminder_sent_at.asc(), Conversation.id.asc())
         .limit(limit)
         .with_for_update(skip_locked=True)
     )

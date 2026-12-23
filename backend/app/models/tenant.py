@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Integer, String, func, text
+from sqlalchemy import DateTime, Integer, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,6 +18,7 @@ class Tenant(Base):
 
     tenant_key_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    encrypted_api_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_ndr_page: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
     )

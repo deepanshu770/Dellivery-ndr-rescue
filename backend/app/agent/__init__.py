@@ -14,6 +14,7 @@ from app.agent.llm_provider import (
     calculate_cost_inr,
 )
 from app.agent.orchestrator import (
+    ConversationOrchestrator,
     ConversationStartResult,
     TurnResult,
     handle_customer_message,
@@ -35,6 +36,7 @@ from app.agent.safety import (
 
 __all__ = [
     "BrandContext",
+    "ConversationOrchestrator",
     "ConversationStartResult",
     "ExtractionContext",
     "FakeLLMProvider",

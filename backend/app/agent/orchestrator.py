@@ -1,6 +1,7 @@
 """End-to-end transactional NDR Rescue conversation agent orchestrator."""
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -128,6 +129,11 @@ class TurnResult:
     turn_input_tokens: int = 0
     turn_output_tokens: int = 0
     turn_cost_inr: Decimal = Decimal("0.0000")
+
+    @property
+    def outbound_replies(self) -> list[str]:
+        """Alias for bot_replies matching the HTTP eval/chat contract."""
+        return self.bot_replies
 
 
 def _sanitize_pending_for_llm(pending_action: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -409,6 +415,9 @@ async def handle_customer_message(
         inbound_script = detect_script(raw_text)
 
         # Always persist the inbound message even if HUMAN or terminal.
+        msg_kwargs: dict[str, Any] = {}
+        if now_ist is not None:
+            msg_kwargs["created_at"] = ist_now.astimezone(UTC)
         session.add(
             Message(
                 conversation_id=conv.id,
@@ -418,6 +427,7 @@ async def handle_customer_message(
                 masked_text=masked_inbound,
                 detected_language=conv.active_language.value,
                 detected_script=inbound_script.value,
+                **msg_kwargs,
             )
         )
         conv.turn_count += 1
@@ -1002,6 +1012,9 @@ async def handle_customer_message(
         vault_map = await get_vault_mapping(session, conv.id)
         reply_raw = rehydrate_from_mapping(reply_masked, vault_map)
 
+        out_kwargs: dict[str, Any] = {}
+        if now_ist is not None:
+            out_kwargs["created_at"] = ist_now.astimezone(UTC)
         session.add(
             Message(
                 conversation_id=conv.id,
@@ -1011,6 +1024,7 @@ async def handle_customer_message(
                 masked_text=reply_masked,
                 detected_language=target_lang.value,
                 detected_script=target_script.value,
+                **out_kwargs,
             )
         )
         await session.flush()
@@ -1247,9 +1261,14 @@ async def send_no_reply_reminder(
     session: AsyncSession,
     tms_api_key: str,
     conversation_id: uuid.UUID,
+    *,
+    now_utc: datetime | None = None,
 ) -> TurnResult:
     """Send 1 reminder if none sent yet; escalate to ESCALATED_NO_REPLY on second pass."""
     tenant_hash = hash_tenant_key(tms_api_key)
+    effective_now = now_utc.astimezone(UTC) if now_utc and now_utc.tzinfo else (
+        now_utc.replace(tzinfo=UTC) if now_utc else datetime.now(UTC)
+    )
 
     async def _impl() -> TurnResult:
         conv = await lock_conversation_for_update(
@@ -1279,14 +1298,16 @@ async def send_no_reply_reminder(
             OutcomeClass.NO_REPLY,
             reminder_sent=conv.reminder_sent_at is not None,
         )
-        now_utc = datetime.now(UTC)
 
         if decision.should_send_reminder:
-            conv.reminder_sent_at = now_utc
+            conv.reminder_sent_at = effective_now
             conv.fsm_state = decision.next_state
             reminder_masked = render_no_reply_reminder(conv.active_language, brand_ctx, conv.awb)
             vault_map = await get_vault_mapping(session, conv.id)
             reminder_raw = rehydrate_from_mapping(reminder_masked, vault_map)
+            msg_kwargs: dict[str, Any] = {}
+            if now_utc is not None:
+                msg_kwargs["created_at"] = effective_now
             session.add(
                 Message(
                     conversation_id=conv.id,
@@ -1296,6 +1317,7 @@ async def send_no_reply_reminder(
                     masked_text=reminder_masked,
                     detected_language=conv.active_language.value,
                     detected_script=conv.active_script.value,
+                    **msg_kwargs,
                 )
             )
             await record_shipment_event(
@@ -1325,7 +1347,7 @@ async def send_no_reply_reminder(
         conv.fsm_state = decision.next_state
         conv.outcome_class = decision.outcome_class
         conv.pending_action = None
-        conv.resolved_at = now_utc
+        conv.resolved_at = effective_now
         await record_shipment_event(
             session,
             tenant_key_hash=tenant_hash,
@@ -1354,3 +1376,69 @@ async def send_no_reply_reminder(
         return await _impl()
     async with session.begin():
         return await _impl()
+
+
+class ConversationOrchestrator:
+    """Dependency-injectable orchestrator facade bound to TMS, Pincode, and LLM clients."""
+
+    def __init__(
+        self,
+        *,
+        tms_client: TMSClient,
+        pincode_service: PincodeService,
+        llm_provider: LLMProvider,
+        now_provider: Callable[[], datetime] | None = None,
+    ) -> None:
+        self.tms_client = tms_client
+        self.pincode_service = pincode_service
+        self.llm_provider = llm_provider
+        self.now_provider = now_provider
+
+    async def start_conversation(
+        self,
+        session: AsyncSession,
+        tms_api_key: str,
+        awb: str,
+    ) -> ConversationStartResult:
+        """Start or resume an active NDR rescue conversation."""
+        return await start_conversation(session, self.tms_client, tms_api_key, awb)
+
+    async def handle_customer_message(
+        self,
+        session: AsyncSession,
+        tms_api_key: str,
+        conversation_id: uuid.UUID,
+        raw_text: str,
+        *,
+        now_ist: datetime | None = None,
+    ) -> TurnResult:
+        """Process one inbound customer message synchronously through extraction, FSM, and TMS."""
+        effective_now = now_ist if now_ist is not None else (
+            self.now_provider() if self.now_provider is not None else None
+        )
+        return await handle_customer_message(
+            session,
+            self.tms_client,
+            self.pincode_service,
+            self.llm_provider,
+            tms_api_key,
+            conversation_id,
+            raw_text,
+            now_ist=effective_now,
+        )
+
+    async def send_no_reply_reminder(
+        self,
+        session: AsyncSession,
+        tms_api_key: str,
+        conversation_id: uuid.UUID,
+        *,
+        now_utc: datetime | None = None,
+    ) -> TurnResult:
+        """Send 1 reminder or escalate on second pass."""
+        return await send_no_reply_reminder(
+            session,
+            tms_api_key,
+            conversation_id,
+            now_utc=now_utc,
+        )
