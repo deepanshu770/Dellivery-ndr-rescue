@@ -3,7 +3,6 @@
 from app.agent.llm_provider import (
     BrandContext,
     ExtractionContext,
-    FakeLLMProvider,
     GeminiLLMProvider,
     LLMMessage,
     LLMProvider,
@@ -39,7 +38,6 @@ __all__ = [
     "ConversationOrchestrator",
     "ConversationStartResult",
     "ExtractionContext",
-    "FakeLLMProvider",
     "GeminiLLMProvider",
     "LLMMessage",
     "LLMProvider",

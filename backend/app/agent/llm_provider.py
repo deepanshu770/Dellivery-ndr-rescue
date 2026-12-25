@@ -1,7 +1,8 @@
-"""Provider-agnostic structured LLM client (Gemini + Fake) with INR cost accounting."""
+"""Provider-agnostic structured LLM client (Gemini) with INR cost accounting."""
 
 import asyncio
 import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
@@ -287,6 +288,20 @@ class GeminiLLMProvider:
         out_tok = int(getattr(meta, "candidates_token_count", 0) or 0)
         return in_tok, out_tok
 
+    @staticmethod
+    def _parse_rate_limit_delay(exc: Exception) -> float | None:
+        code = getattr(exc, "code", None)
+        msg = str(exc)
+        if code != 429 and "RESOURCE_EXHAUSTED" not in msg and "429" not in msg:
+            return None
+        match = re.search(r"retry in\s+(\d+(?:\.\d+)?)s", msg, re.IGNORECASE)
+        if match:
+            return min(65.0, max(2.0, float(match.group(1)) + 1.0))
+        match_delay = re.search(r"retryDelay['\"]?:\s*['\"]?(\d+(?:\.\d+)?)s", msg, re.IGNORECASE)
+        if match_delay:
+            return min(65.0, max(2.0, float(match_delay.group(1)) + 1.0))
+        return 15.0
+
     async def _call_generate(
         self,
         *,
@@ -308,14 +323,38 @@ class GeminiLLMProvider:
             config_kwargs["response_schema"] = response_schema
 
         config = types.GenerateContentConfig(**config_kwargs)
-        response = await asyncio.wait_for(
-            client.aio.models.generate_content(
-                model=model,
-                contents=contents,
-                config=config,
-            ),
-            timeout=self._timeout,
-        )
+        max_attempts = 3
+        response: Any = None
+        for attempt in range(1, max_attempts + 1):
+            try:
+                response = await asyncio.wait_for(
+                    client.aio.models.generate_content(
+                        model=model,
+                        contents=contents,
+                        config=config,
+                    ),
+                    timeout=self._timeout,
+                )
+                break
+            except TimeoutError as exc:
+                if attempt >= max_attempts:
+                    raise TimeoutError(
+                        f"Gemini request timed out after {self._timeout}s on {model}"
+                    ) from exc
+                logger.warning(
+                    "Gemini request timed out; retrying",
+                    extra={"model": model, "attempt": attempt, "timeout_seconds": self._timeout},
+                )
+            except Exception as exc:
+                delay = self._parse_rate_limit_delay(exc)
+                if delay is None or attempt >= max_attempts:
+                    raise
+                logger.warning(
+                    "Gemini rate limit hit; backing off before retry",
+                    extra={"model": model, "attempt": attempt, "delay_seconds": delay},
+                )
+                await asyncio.sleep(delay)
+
         text = getattr(response, "text", None) or ""
         in_tok, out_tok = self._extract_token_counts(response)
         return text, in_tok, out_tok
@@ -417,67 +456,3 @@ class GeminiLLMProvider:
                     continue
                 raise LLMProviderError(f"Gemini reply generation failed: {exc}") from exc
         raise LLMProviderError("Gemini reply generation failed")
-
-
-class FakeLLMProvider:
-    """Deterministic scriptable test double for unit and integration tests."""
-
-    def __init__(
-        self,
-        *,
-        extractions: Sequence[TurnExtraction] | Callable[[ExtractionContext], TurnExtraction] | None = None,
-        replies: Sequence[str] | Callable[[ReplyContext], str] | None = None,
-        model: str = "gemini-2.5-flash",
-        extract_tokens: tuple[int, int] = (320, 85),
-        reply_tokens: tuple[int, int] = (240, 55),
-    ) -> None:
-        self._extractions_queue = list(extractions) if isinstance(extractions, Sequence) else None
-        self._extractions_fn = extractions if callable(extractions) else None
-        self._replies_queue = list(replies) if isinstance(replies, Sequence) else None
-        self._replies_fn = replies if callable(replies) else None
-        self.model = model
-        self.extract_tokens = extract_tokens
-        self.reply_tokens = reply_tokens
-        self.extraction_calls: list[ExtractionContext] = []
-        self.reply_calls: list[ReplyContext] = []
-
-    async def extract_turn(self, context: ExtractionContext) -> tuple[TurnExtraction, LLMUsage]:
-        self.extraction_calls.append(context)
-        if self._extractions_fn is not None:
-            result = self._extractions_fn(context)
-        elif self._extractions_queue:
-            result = self._extractions_queue.pop(0)
-        else:
-            result = TurnExtraction(
-                intent="unclear",
-                language=context.active_language.value,
-                script=context.active_script.value,
-            )
-
-        in_tok, out_tok = self.extract_tokens
-        return result, LLMUsage(
-            model=self.model,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            estimated_cost_inr=calculate_cost_inr(self.model, in_tok, out_tok),
-        )
-
-    async def generate_reply(self, context: ReplyContext) -> tuple[str, LLMUsage]:
-        self.reply_calls.append(context)
-        if self._replies_fn is not None:
-            reply_text = self._replies_fn(context)
-        elif self._replies_queue:
-            reply_text = self._replies_queue.pop(0)
-        else:
-            reply_text = (
-                f"Thanks for the update on {context.awb}. "
-                "Please let us know how you would like to proceed with your delivery."
-            )
-
-        in_tok, out_tok = self.reply_tokens
-        return reply_text, LLMUsage(
-            model=self.model,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            estimated_cost_inr=calculate_cost_inr(self.model, in_tok, out_tok),
-        )

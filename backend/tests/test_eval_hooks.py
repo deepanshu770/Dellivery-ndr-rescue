@@ -8,7 +8,7 @@ import pytest
 import respx
 from sqlalchemy import delete, select
 
-from app.agent.llm_provider import FakeLLMProvider, TurnExtraction
+from app.agent.llm_provider import GeminiLLMProvider
 from app.core.config import get_settings
 from app.core.key_vault import TenantKeyVault
 from app.core.security import hash_tenant_key
@@ -85,6 +85,15 @@ async def _no_sleep(_: float) -> None:
     return None
 
 
+def _build_real_llm(settings) -> GeminiLLMProvider:
+    return GeminiLLMProvider(
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_model,
+        fallback_model=settings.gemini_fallback_model,
+        timeout_seconds=settings.gemini_timeout_seconds,
+    )
+
+
 async def test_eval_hooks_disabled_returns_404(db_engine) -> None:
     _, session_factory = db_engine
     settings = get_settings().model_copy(
@@ -95,7 +104,12 @@ async def test_eval_hooks_disabled_returns_404(db_engine) -> None:
         settings_override=settings,
         session_factory=session_factory,
         tms_client=tms,
-        llm_provider=FakeLLMProvider(),
+        llm_provider=GeminiLLMProvider(
+            api_key=settings.gemini_api_key or "unused-when-disabled",
+            model=settings.gemini_model,
+            fallback_model=settings.gemini_fallback_model,
+            timeout_seconds=settings.gemini_timeout_seconds,
+        ),
     )
     try:
         transport = httpx.ASGITransport(app=app)
@@ -136,18 +150,7 @@ async def test_eval_hooks_full_flow_key_vault_sync_write_and_idempotency(db_engi
     vault = TenantKeyVault(settings=settings)
     assert raw_key not in repr(vault)
 
-    llm = FakeLLMProvider(
-        extractions=[
-            TurnExtraction(
-                intent="reattempt",
-                language="en",
-                script="latin",
-                reattempt_date_iso=target_date,
-                reattempt_slot="evening",
-            ),
-            TurnExtraction(intent="confirm_yes", language="en", script="latin"),
-        ]
-    )
+    llm = _build_real_llm(settings)
 
     with respx.mock(base_url="https://tms.example.test", assert_all_called=True) as mock_api:
         mock_api.get("/v1/ndr", params={"page": "1", "per_page": "1", "awb": awb}).respond(
@@ -271,18 +274,7 @@ async def test_eval_hooks_multitenant_isolation_and_dropped_write_reconciliation
         }
     )
 
-    llm = FakeLLMProvider(
-        extractions=[
-            TurnExtraction(
-                intent="reattempt",
-                language="en",
-                script="latin",
-                reattempt_date_iso=target_date,
-                reattempt_slot="morning",
-            ),
-            TurnExtraction(intent="confirm_yes", language="en", script="latin"),
-        ]
-    )
+    llm = _build_real_llm(settings)
 
     reattempt_attempts = 0
 

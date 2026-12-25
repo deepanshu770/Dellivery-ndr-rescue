@@ -32,9 +32,9 @@ class Settings(BaseSettings):
 
     # LLM Provider settings (Gemini + INR cost tracking)
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_fallback_model: str = "gemini-2.5-flash-lite"
-    gemini_timeout_seconds: float = 20.0
+    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_fallback_model: str = "gemini-3.1-flash-lite"
+    gemini_timeout_seconds: float = 65.0
     llm_usd_to_inr: float = 86.0
     gemini_input_usd_per_1m: float = 0.30
     gemini_output_usd_per_1m: float = 2.50

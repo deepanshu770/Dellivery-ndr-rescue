@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.agent.llm_provider import FakeLLMProvider, GeminiLLMProvider, LLMProvider
+from app.agent.llm_provider import GeminiLLMProvider, LLMProvider
 from app.agent.orchestrator import ConversationOrchestrator
 from app.api.chat_routes import router as chat_router
 from app.api.eval_routes import router as eval_router
@@ -28,15 +28,14 @@ logger = get_logger(__name__)
 
 
 def _build_default_llm(settings: Settings) -> LLMProvider:
-    if settings.gemini_api_key and settings.gemini_api_key.strip():
-        return GeminiLLMProvider(
-            api_key=settings.gemini_api_key,
-            model=settings.gemini_model,
-            fallback_model=settings.gemini_fallback_model,
-            timeout_seconds=settings.gemini_timeout_seconds,
-        )
-    logger.warning("GEMINI_API_KEY not configured; falling back to FakeLLMProvider")
-    return FakeLLMProvider()
+    if not settings.gemini_api_key or not settings.gemini_api_key.strip():
+        raise RuntimeError("GEMINI_API_KEY must be configured")
+    return GeminiLLMProvider(
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_model,
+        fallback_model=settings.gemini_fallback_model,
+        timeout_seconds=settings.gemini_timeout_seconds,
+    )
 
 
 def create_app(

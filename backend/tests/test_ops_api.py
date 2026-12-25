@@ -6,9 +6,9 @@ from decimal import Decimal
 
 import httpx
 import respx
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
-from app.agent.llm_provider import FakeLLMProvider
+from app.agent.llm_provider import GeminiLLMProvider
 from app.core.config import get_settings
 from app.core.security import hash_tenant_key
 from app.domain.enums import (
@@ -214,7 +214,12 @@ async def test_ops_shipments_filters_takeover_chat_suppression_and_metrics(db_en
                 ]
             )
 
-    llm = FakeLLMProvider()
+    llm = GeminiLLMProvider(
+        api_key=settings.gemini_api_key or "unused-during-human-takeover",
+        model=settings.gemini_model,
+        fallback_model=settings.gemini_fallback_model,
+        timeout_seconds=settings.gemini_timeout_seconds,
+    )
     tms = TMSClient(
         base_url="https://tms.example.test",
         rate_limiter=TenantRateLimiter(rpm=100, capacity=20.0, sleeper=_no_sleep),
@@ -276,7 +281,12 @@ async def test_ops_shipments_filters_takeover_chat_suppression_and_metrics(db_en
             )
             assert cust_during_human.status_code == 200
             assert cust_during_human.json()["new_messages"] == []
-            assert len(llm.extraction_calls) == 0
+            async with session_factory() as s_chk:
+                c4_row = (
+                    await s_chk.execute(select(Conversation).where(Conversation.id == c4_id))
+                ).scalar_one()
+                assert c4_row.total_input_tokens == 0
+                assert c4_row.total_output_tokens == 0
 
             # Manual OPS message succeeds in HUMAN mode
             ops_msg = await client.post(

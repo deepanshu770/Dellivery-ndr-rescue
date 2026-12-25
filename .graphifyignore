@@ -5,3 +5,7 @@ __pycache__/
 node_modules/
 .git/
 graphify-out/
+frontend/.next/
+frontend/out/
+frontend/node_modules/
+frontend/coverage/
