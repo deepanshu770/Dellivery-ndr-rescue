@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agent.llm_provider import GeminiLLMProvider, LLMProvider
+from app.agent.mock_llm import MockLLMProvider
 from app.agent.orchestrator import ConversationOrchestrator
 from app.api.chat_routes import router as chat_router
 from app.api.eval_routes import router as eval_router
@@ -22,14 +23,19 @@ from app.core.key_vault import TenantKeyVault
 from app.core.logging import get_logger
 from app.integrations.tms.client import TMSClient
 from app.integrations.tms.pincode_service import PincodeService
+from app.workers.outbox_worker import outbox_loop
 from app.workers.reminder_worker import reminder_loop
 
 logger = get_logger(__name__)
 
 
 def _build_default_llm(settings: Settings) -> LLMProvider:
+    if settings.llm_provider == "mock":
+        return MockLLMProvider(model="mock-ndr-llm")
     if not settings.gemini_api_key or not settings.gemini_api_key.strip():
-        raise RuntimeError("GEMINI_API_KEY must be configured")
+        if settings.llm_provider == "gemini":
+            raise RuntimeError("GEMINI_API_KEY must be configured when LLM_PROVIDER=gemini")
+        return MockLLMProvider(model="mock-ndr-llm")
     return GeminiLLMProvider(
         api_key=settings.gemini_api_key,
         model=settings.gemini_model,
@@ -71,25 +77,37 @@ def create_app(
         pincode_service=pincode,
         llm_provider=llm,
         now_provider=now_provider,
+        max_cost_inr=settings.max_conversation_cost_inr,
+        max_turns=settings.max_conversation_turns,
     )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         stop_event = asyncio.Event()
-        worker_task: asyncio.Task[None] | None = None
+        worker_tasks: list[asyncio.Task[None]] = []
         if settings.enable_reminder_worker:
-            worker_task = asyncio.create_task(
-                reminder_loop(session_factory_inst, settings, stop_event),
-                name="reminder-worker",
+            worker_tasks.append(
+                asyncio.create_task(
+                    reminder_loop(session_factory_inst, settings, stop_event),
+                    name="reminder-worker",
+                )
+            )
+        if settings.enable_outbox_worker:
+            worker_tasks.append(
+                asyncio.create_task(
+                    outbox_loop(session_factory_inst, tms, vault, settings, stop_event),
+                    name="outbox-worker",
+                )
             )
         try:
             yield
         finally:
-            if worker_task is not None:
+            if worker_tasks:
                 stop_event.set()
-                worker_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await worker_task
+                for task in worker_tasks:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
             if owns_tms:
                 await tms.aclose()
             if owns_engine and engine is not None:
@@ -122,9 +140,16 @@ def create_app(
             "Unhandled API error",
             extra={"path": request.url.path, "method": request.method},
         )
+        headers: dict[str, str] = {}
+        origin = request.headers.get("origin")
+        if origin and origin in settings.cors_allow_origins:
+            headers["Access-Control-Allow-Origin"] = origin
+            headers["Access-Control-Allow-Credentials"] = "true"
+            headers["Vary"] = "Origin"
         return JSONResponse(
             status_code=500,
             content={"detail": "Internal server error"},
+            headers=headers,
         )
 
     app.include_router(ops_router)

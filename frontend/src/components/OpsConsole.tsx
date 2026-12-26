@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { BreakdownCards } from "@/components/BreakdownCards";
+import { BrandConfigModal } from "@/components/BrandConfigModal";
 import { KpiStrip } from "@/components/KpiStrip";
 import { ShipmentDetailPanel } from "@/components/ShipmentDetailPanel";
 import { ShipmentFilters } from "@/components/ShipmentFilters";
@@ -46,6 +47,7 @@ export function OpsConsole() {
   const [togglingMode, setTogglingMode] = useState<boolean>(false);
   const [sendingMessage, setSendingMessage] = useState<boolean>(false);
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
+  const [brandModalOpen, setBrandModalOpen] = useState<boolean>(false);
 
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -273,7 +275,13 @@ export function OpsConsole() {
           setFilters(DEFAULT_FILTERS);
         }}
         onToggleAutoRefresh={() => setAutoRefresh((v) => !v)}
+        onOpenBrandConfigs={() => setBrandModalOpen(true)}
         onSync={() => void handleSync()}
+      />
+
+      <BrandConfigModal
+        open={brandModalOpen}
+        onClose={() => setBrandModalOpen(false)}
       />
 
       <div

@@ -1,4 +1,4 @@
-"""End-to-end async orchestrator tests with real GeminiLLMProvider, respx TMS, and Postgres 5433."""
+"""End-to-end async orchestrator tests with MockLLMProvider, respx TMS, and Postgres 5433."""
 
 import asyncio
 import logging
@@ -12,7 +12,8 @@ import respx
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.agent.llm_provider import ExtractionContext, GeminiLLMProvider
+from app.agent.llm_provider import ExtractionContext, LLMUsage
+from app.agent.mock_llm import MockLLMProvider
 from app.agent.orchestrator import (
     handle_customer_message,
     send_no_reply_reminder,
@@ -86,27 +87,15 @@ def _make_tms_client() -> TMSClient:
     )
 
 
-def _make_real_llm() -> GeminiLLMProvider:
-    settings = get_settings()
-    return GeminiLLMProvider(
-        api_key=settings.gemini_api_key,
-        model=settings.gemini_model,
-        fallback_model=settings.gemini_fallback_model,
-        timeout_seconds=settings.gemini_timeout_seconds,
-    )
+def _make_real_llm() -> MockLLMProvider:
+    return MockLLMProvider(model="mock-ndr-llm")
 
 
-class _RecordingGeminiLLM(GeminiLLMProvider):
-    """Real GeminiLLMProvider that records ExtractionContext sent to Gemini."""
+class _RecordingGeminiLLM(MockLLMProvider):
+    """MockLLMProvider that records ExtractionContext sent to the LLM."""
 
     def __init__(self) -> None:
-        settings = get_settings()
-        super().__init__(
-            api_key=settings.gemini_api_key,
-            model=settings.gemini_model,
-            fallback_model=settings.gemini_fallback_model,
-            timeout_seconds=settings.gemini_timeout_seconds,
-        )
+        super().__init__(model="mock-ndr-llm")
         self.extraction_calls: list[ExtractionContext] = []
 
     async def extract_turn(self, context: ExtractionContext):
@@ -477,29 +466,23 @@ async def test_address_update_landmark_pincode_999999_prepaid_rto_and_safety_gua
                 assert "https://pay.dellivery.example/AWB-PREP-1" in p2.bot_replies[0]
                 assert prep_route.call_count == 1
 
-            # 3. RTO on CUSTOMER_REFUSED checks family once before AWAITING_CONFIRMATION -> POST /rto
+            # 3. RTO on CUSTOMER_REFUSED checks family in opening greeting, confirms once -> POST /rto
             rto_llm = _make_real_llm()
             async with session_factory() as session:
                 s3 = await start_conversation(session, tms_client, raw_api_key, "AWB-RTO-1")
+                assert "family" in s3.opening_message.lower()
                 r1 = await handle_customer_message(
-                    session, tms_client, pincode_svc, rto_llm, raw_api_key, s3.conversation_id, "I never ordered this"
+                    session, tms_client, pincode_svc, rto_llm, raw_api_key, s3.conversation_id, "I never ordered this. Cancel it."
                 )
-                assert r1.fsm_state == FsmState.COLLECTING_DETAILS
+                assert r1.fsm_state == FsmState.AWAITING_CONFIRMATION
                 assert "family" in r1.bot_replies[0].lower()
                 assert rto_route.call_count == 0
 
                 r2 = await handle_customer_message(
-                    session, tms_client, pincode_svc, rto_llm, raw_api_key, s3.conversation_id,
-                    "No family member ordered it, please return",
-                )
-                assert r2.fsm_state == FsmState.AWAITING_CONFIRMATION
-                assert rto_route.call_count == 0
-
-                r3 = await handle_customer_message(
                     session, tms_client, pincode_svc, rto_llm, raw_api_key, s3.conversation_id, "Yes"
                 )
-                assert r3.fsm_state == FsmState.RESOLVED_RTO
-                assert r3.outcome_class == OutcomeClass.RTO
+                assert r2.fsm_state == FsmState.RESOLVED_RTO
+                assert r2.outcome_class == OutcomeClass.RTO
                 assert rto_route.call_count == 1
 
             # 4. no_promise + redirect + mid-chat language/script switch + no_reply
@@ -559,21 +542,15 @@ async def test_human_takeover_race_aborts_bot_reply_and_tms_mutation(db_engine) 
     entered_llm = asyncio.Event()
     release_llm = asyncio.Event()
 
-    class _PausingRealGeminiLLM(GeminiLLMProvider):
-        """Real GeminiLLMProvider gated by asyncio.Event to deterministically test HUMAN race."""
+    class _PausingRealGeminiLLM(MockLLMProvider):
+        """MockLLMProvider gated by asyncio.Event to deterministically test HUMAN race."""
 
         async def extract_turn(self, context: ExtractionContext):
             entered_llm.set()
             await release_llm.wait()
             return await super().extract_turn(context)
 
-    settings = get_settings()
-    slow_llm = _PausingRealGeminiLLM(
-        api_key=settings.gemini_api_key,
-        model=settings.gemini_model,
-        fallback_model=settings.gemini_fallback_model,
-        timeout_seconds=settings.gemini_timeout_seconds,
-    )
+    slow_llm = _PausingRealGeminiLLM(model="mock-ndr-llm")
 
     try:
         with respx.mock(base_url="https://tms.example.test", assert_all_called=False) as mock_api:
@@ -769,6 +746,203 @@ async def test_five_digit_pincode_explicit_no_landmark_plus4_date_and_tms_422_re
                 assert r3.fsm_state == FsmState.COLLECTING_DETAILS
                 assert r3.tms_action_executed is None
                 assert reatt_route.call_count == 1
+    finally:
+        await tms_client.aclose()
+        from sqlalchemy import delete
+
+        async with session_factory() as session:
+            async with session.begin():
+                await session.execute(delete(Tenant).where(Tenant.tenant_key_hash == t_hash))
+
+
+async def test_cost_and_message_limit_trigger_auto_human_takeover(db_engine) -> None:
+    _, session_factory = db_engine
+    await _ensure_brands(session_factory)
+    raw_api_key = f"Bearer test-key-{uuid.uuid4()}"
+    t_hash = hash_tenant_key(raw_api_key)
+
+    async with session_factory() as session:
+        async with session.begin():
+            session.add(Tenant(tenant_key_hash=t_hash, label="cost-limit-test"))
+            await session.flush()
+            session.add_all(
+                [
+                    _seed_shipment(t_hash, "AWB-COST-CAP"),
+                    _seed_shipment(t_hash, "AWB-TURN-CAP"),
+                ]
+            )
+
+    class _ExpensiveMockLLM(MockLLMProvider):
+        def __init__(self, cost_per_call: Decimal) -> None:
+            super().__init__(model="expensive-mock")
+            self.cost_per_call = cost_per_call
+            self.calls = 0
+
+        async def extract_turn(self, context: ExtractionContext):
+            self.calls += 1
+            ext, usage = await super().extract_turn(context)
+            return ext, LLMUsage(
+                model=usage.model,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                estimated_cost_inr=self.cost_per_call,
+            )
+
+    tms_client = _make_tms_client()
+    pincode_svc = PincodeService(tms_client)
+
+    try:
+        with respx.mock(base_url="https://tms.example.test", assert_all_called=False) as mock_api:
+            reattempt_route = mock_api.post("/v1/shipments/AWB-COST-CAP/reattempt").respond(200, json={})
+
+            # 1. Cumulative LLM cost exceeds ₹10.00 -> auto HUMAN takeover, 0 TMS writes, 0 future LLM calls
+            expensive_llm = _ExpensiveMockLLM(Decimal("6.0000"))
+            now_ist = datetime(2026, 12, 24, 11, 0, tzinfo=IST)
+            async with session_factory() as session:
+                s1 = await start_conversation(session, tms_client, raw_api_key, "AWB-COST-CAP")
+
+                # Turn 1: ₹6.00 <= ₹10.00 -> proceeds normally
+                t1 = await handle_customer_message(
+                    session, tms_client, pincode_svc, expensive_llm, raw_api_key,
+                    s1.conversation_id, "Deliver tomorrow morning", now_ist=now_ist,
+                )
+                assert t1.handler_mode == HandlerMode.BOT
+                assert t1.auto_human_takeover is False
+                assert t1.fsm_state == FsmState.AWAITING_CONFIRMATION
+
+                # Turn 2: ₹6.00 + ₹6.00 = ₹12.00 > ₹10.00 -> automatic HUMAN takeover, no TMS write
+                t2 = await handle_customer_message(
+                    session, tms_client, pincode_svc, expensive_llm, raw_api_key,
+                    s1.conversation_id, "Yes", now_ist=now_ist,
+                )
+                assert t2.handler_mode == HandlerMode.HUMAN
+                assert t2.auto_human_takeover is True
+                assert len(t2.bot_replies) == 1
+                assert "human support" in t2.bot_replies[0].lower()
+                assert t2.tms_action_executed is None
+                assert reattempt_route.call_count == 0
+                assert expensive_llm.calls == 2
+
+                # Turn 3: subsequent message goes straight to human with 0 LLM calls
+                t3 = await handle_customer_message(
+                    session, tms_client, pincode_svc, expensive_llm, raw_api_key,
+                    s1.conversation_id, "Hello? Anyone there?",
+                )
+                assert t3.handler_mode == HandlerMode.HUMAN
+                assert t3.bot_replies == []
+                assert expensive_llm.calls == 2
+
+                events = (
+                    await session.execute(
+                        select(ShipmentEvent).where(
+                            ShipmentEvent.tenant_key_hash == t_hash,
+                            ShipmentEvent.awb == "AWB-COST-CAP",
+                        )
+                    )
+                ).scalars().all()
+                assert any(e.event_type == "AUTO_HUMAN_TAKEOVER" for e in events)
+
+            # 2. Message turn limit exceeded -> Phase 1 auto HUMAN takeover with 0 LLM calls on limit turn
+            turn_llm = _ExpensiveMockLLM(Decimal("0.0500"))
+            async with session_factory() as session:
+                s2 = await start_conversation(session, tms_client, raw_api_key, "AWB-TURN-CAP")
+                r1 = await handle_customer_message(
+                    session, tms_client, pincode_svc, turn_llm, raw_api_key,
+                    s2.conversation_id, "Hello", max_turns=1,
+                )
+                assert r1.handler_mode == HandlerMode.BOT
+                assert turn_llm.calls == 1
+
+                r2 = await handle_customer_message(
+                    session, tms_client, pincode_svc, turn_llm, raw_api_key,
+                    s2.conversation_id, "Still there?", max_turns=1,
+                )
+                assert r2.handler_mode == HandlerMode.HUMAN
+                assert r2.auto_human_takeover is True
+                assert turn_llm.calls == 1
+    finally:
+        await tms_client.aclose()
+        from sqlalchemy import delete
+
+        async with session_factory() as session:
+            async with session.begin():
+                await session.execute(delete(Tenant).where(Tenant.tenant_key_hash == t_hash))
+
+
+async def test_tms_500_exhausted_hands_off_to_human_without_crashing(db_engine) -> None:
+    _, session_factory = db_engine
+    await _ensure_brands(session_factory)
+    raw_api_key = f"Bearer test-key-{uuid.uuid4()}"
+    t_hash = hash_tenant_key(raw_api_key)
+
+    async with session_factory() as session:
+        async with session.begin():
+            session.add(Tenant(tenant_key_hash=t_hash, label="tms-500-handoff-test"))
+            await session.flush()
+            session.add(_seed_shipment(t_hash, "AWB-TMS-500", reason=FailureReason.FUTURE_DELIVERY_REQUESTED))
+
+    tms_client = _make_tms_client()
+    pincode_svc = PincodeService(tms_client)
+    llm = _make_real_llm()
+    now_ist = datetime(2026, 12, 24, 11, 0, tzinfo=IST)
+
+    try:
+        with respx.mock(base_url="https://tms.example.test", assert_all_called=True) as mock_api:
+            reattempt_route = mock_api.post("/v1/shipments/AWB-TMS-500/reattempt").respond(
+                500, json={"error": {"code": "INTERNAL", "message": "Unexpected error"}}
+            )
+            get_route = mock_api.get("/v1/shipments/AWB-TMS-500").respond(
+                200,
+                json={
+                    "awb": "AWB-TMS-500",
+                    "status": "NDR",
+                    "payment_mode": "COD",
+                    "next_attempt": None,
+                    "timeline": [],
+                },
+            )
+
+            async with session_factory() as session:
+                start = await start_conversation(session, tms_client, raw_api_key, "AWB-TMS-500")
+                t1 = await handle_customer_message(
+                    session, tms_client, pincode_svc, llm, raw_api_key,
+                    start.conversation_id, "Tomorrow morning works", now_ist=now_ist,
+                )
+                assert t1.fsm_state == FsmState.AWAITING_CONFIRMATION
+
+                t2 = await handle_customer_message(
+                    session, tms_client, pincode_svc, llm, raw_api_key,
+                    start.conversation_id, "Yes", now_ist=now_ist,
+                )
+                assert t2.handler_mode == HandlerMode.HUMAN
+                assert t2.fsm_state == FsmState.AWAITING_CONFIRMATION
+                assert len(t2.bot_replies) == 1
+                assert "queued" in t2.bot_replies[0].lower() or "saved" in t2.bot_replies[0].lower()
+                assert reattempt_route.call_count == 2
+                assert get_route.call_count == 2
+
+                from app.models.ledger import TmsMutation
+                from app.domain.enums import MutationStatus
+
+                mut = (
+                    await session.execute(
+                        select(TmsMutation).where(
+                            TmsMutation.tenant_key_hash == t_hash,
+                            TmsMutation.awb == "AWB-TMS-500",
+                        )
+                    )
+                ).scalar_one()
+                assert mut.status == MutationStatus.PENDING
+
+                events = (
+                    await session.execute(
+                        select(ShipmentEvent).where(
+                            ShipmentEvent.tenant_key_hash == t_hash,
+                            ShipmentEvent.awb == "AWB-TMS-500",
+                        )
+                    )
+                ).scalars().all()
+                assert any(e.event_type == "TMS_WRITE_QUEUED_OUTBOX" for e in events)
     finally:
         await tms_client.aclose()
         from sqlalchemy import delete

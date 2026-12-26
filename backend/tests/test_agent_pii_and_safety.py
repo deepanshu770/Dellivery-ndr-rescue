@@ -30,6 +30,7 @@ from app.agent.safety import (
 )
 from app.agent.templates import (
     default_brand_context,
+    enforce_supported_language,
     render_opening_message,
     resolve_opening_language,
 )
@@ -298,3 +299,37 @@ async def test_gemini_provider_repair_retry_and_cost_tracking() -> None:
     expected_cost = calculate_cost_inr("gemini-2.5-flash", 450, 90)
     assert usage.estimated_cost_inr == expected_cost
     assert usage.estimated_cost_inr > Decimal("0.0000")
+
+
+def test_brand_supported_languages_enforced_at_opening_and_turn() -> None:
+    restricted_brand = BrandContext(
+        brand_name="EnglishHinglishOnly",
+        tone="polite_crisp",
+        allowed_actions=["reattempt", "address"],
+        supported_languages=["en", "hinglish"],
+        default_language="hinglish",
+        custom_rules={},
+    )
+    # Unsupported customer preferred_language falls back to brand default
+    open_lang, open_script = resolve_opening_language("ta", restricted_brand)
+    assert open_lang == LanguageCode.HINGLISH
+    assert open_script == ScriptCode.LATIN
+
+    # Supported language is preserved
+    en_lang, en_script = resolve_opening_language("en", restricted_brand)
+    assert en_lang == LanguageCode.EN
+    assert en_script == ScriptCode.LATIN
+
+    # Turn-level unsupported language/script clamps to brand default
+    turn_lang, turn_script = enforce_supported_language(
+        LanguageCode.HI, ScriptCode.DEVANAGARI, restricted_brand
+    )
+    assert turn_lang == LanguageCode.HINGLISH
+    assert turn_script == ScriptCode.LATIN
+
+    # Turn-level supported language is preserved
+    ok_lang, ok_script = enforce_supported_language(
+        LanguageCode.EN, ScriptCode.LATIN, restricted_brand
+    )
+    assert ok_lang == LanguageCode.EN
+    assert ok_script == ScriptCode.LATIN

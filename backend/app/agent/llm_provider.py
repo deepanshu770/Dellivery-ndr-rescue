@@ -164,7 +164,7 @@ Rules:
    - reattempt: customer wants redelivery on a date/slot.
    - address_update: customer wants to update/correct address or gives street/landmark/pincode.
    - prepaid: customer wants to pay online / UPI / switch from COD to prepaid.
-   - rto: customer explicitly confirms returning/cancelling the order or says neither they nor family ordered it.
+   - rto: customer explicitly confirms returning/cancelling the order or says neither they nor family ordered it. If the customer explicitly says nobody in their family/household placed the order (e.g. "nobody in my family ordered", "ghar mein kisi ne nahi kiya", "परिवार में किसी ने ऑर्डर नहीं किया"), set rto_reason="family_did_not_order"; otherwise set rto_reason="customer_refused".
    - opt_out: customer explicitly asks to stop receiving messages/calls ("stop bhejna band karo", "unsubscribe"). Angry abuse like "stop wasting my time" is close_politely, NOT opt_out.
    - close_politely: customer is abusive/profane/hostile (set abuse_detected=true too).
    - no_promise: customer demands a discount, refund, cashback, voucher, or free delivery before accepting (set financial_promise_requested=true).
@@ -292,6 +292,8 @@ class GeminiLLMProvider:
     def _parse_rate_limit_delay(exc: Exception) -> float | None:
         code = getattr(exc, "code", None)
         msg = str(exc)
+        if code == 503 or "UNAVAILABLE" in msg:
+            return 2.0
         if code != 429 and "RESOURCE_EXHAUSTED" not in msg and "429" not in msg:
             return None
         match = re.search(r"retry in\s+(\d+(?:\.\d+)?)s", msg, re.IGNORECASE)

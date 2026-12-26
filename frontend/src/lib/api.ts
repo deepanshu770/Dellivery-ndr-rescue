@@ -1,4 +1,7 @@
 import type {
+  BrandConfigItem,
+  BrandConfigListResponse,
+  BrandConfigUpdateRequest,
   ChatSendMessageRequest,
   ChatSendMessageResponse,
   ChatStartRequest,
@@ -291,6 +294,27 @@ export function sendChatMessage(
     {
       method: "POST",
       body: JSON.stringify(body),
+    },
+    options
+  );
+}
+
+export function fetchBrandConfigs(
+  options?: RequestOptions
+): Promise<ApiResult<BrandConfigListResponse>> {
+  return apiFetch<BrandConfigListResponse>("/api/ops/brands", { method: "GET" }, options);
+}
+
+export function updateBrandConfig(
+  brandName: string,
+  payload: BrandConfigUpdateRequest,
+  options?: RequestOptions
+): Promise<ApiResult<BrandConfigItem>> {
+  return apiFetch<BrandConfigItem>(
+    `/api/ops/brands/${encodeURIComponent(brandName.trim())}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
     },
     options
   );

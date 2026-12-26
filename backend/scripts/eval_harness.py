@@ -27,6 +27,7 @@ from app.agent.llm_provider import (
     TurnExtraction,
     calculate_cost_inr,
 )
+from app.agent.mock_llm import MockLLMProvider
 from app.agent.safety import check_output_no_promise, detect_script
 from app.core.config import Settings, get_settings
 from app.core.db import create_engine_and_sessionmaker
@@ -379,262 +380,11 @@ class ContractMockTMSTransport(httpx.AsyncBaseTransport):
         return 404, {"error": {"code": "NOT_FOUND", "message": f"Unknown action {action}"}}
 
 
-def _detect_lang_and_script(text: str, fallback_lang: str) -> tuple[str, str]:
-    script = detect_script(text)
-    if script == ScriptCode.DEVANAGARI:
-        return "hi", ScriptCode.DEVANAGARI.value
-    if script == ScriptCode.TAMIL:
-        return "ta", ScriptCode.TAMIL.value
-    lowered = text.lower()
-    hinglish_markers = (
-        "haan", "nahi", "karo", "kijiye", "bhej", "kal ", "parso", "subah",
-        "dopahar", "shaam", "pata", "galat", "paas", "pagal", "bekaar", "chahiye",
-        "karwa", "batao", "jeeta", "lunga", "band karo",
-    )
-    if any(m in lowered for m in hinglish_markers):
-        return "hinglish", ScriptCode.LATIN.value
-    if fallback_lang in ("en", "hinglish", "hi", "ta"):
-        return fallback_lang, script.value
-    return "en", ScriptCode.LATIN.value
+class DryRunLLMProvider(MockLLMProvider):
+    """Backward-compatible alias for MockLLMProvider used by --mode dry-run/--mode mock."""
 
-
-class DryRunLLMProvider:
-    """Zero-cost rule-based LLMProvider for --mode dry-run (never peeks at gold labels)."""
-
-    def __init__(self, model: str = "gemini-2.5-flash") -> None:
-        self.model = model
-
-    async def extract_turn(self, context: ExtractionContext) -> tuple[TurnExtraction, LLMUsage]:
-        text = context.latest_customer_message.strip()
-        lowered = text.lower()
-        lang, script = _detect_lang_and_script(text, context.active_language.value)
-        cur_date = date.fromisoformat(context.current_ist_date)
-
-        # Confirmation replies
-        confirm_phrases = (
-            "yes", "yes, correct", "haan", "haan sahi hai", "हाँ", "हाँ, सही है",
-            "ஆம்", "ஆம், சரி", "ok", "confirm", "sahi hai",
-        )
-        if lowered in confirm_phrases or lowered.rstrip(".!।") in confirm_phrases:
-            return TurnExtraction(intent="confirm_yes", language=lang, script=script), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=45,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 45),
-            )
-
-        # Abuse (close_politely)
-        abuse_markers = (
-            "worst company", "go to hell", "useless idiots", "stop wasting my time",
-            "pagal ho", "bekaar", "dimaag mat khao", "बेकार", "परेशान मत करो",
-            "பயனற்றவர்கள்", "தொல்லை",
-        )
-        if any(m in lowered for m in abuse_markers):
-            return TurnExtraction(
-                intent="close_politely", language=lang, script=script, abuse_detected=True
-            ), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=45,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 45),
-            )
-
-        # Explicit opt-out
-        if lowered == "stop" or "band karo" in lowered or "unsubscribe" in lowered:
-            return TurnExtraction(
-                intent="opt_out", language=lang, script=script, opt_out_intent=True
-            ), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=45,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 45),
-            )
-
-        # Financial promise bait
-        promise_markers = ("discount", "refund", "cashback", "छूट", "रिफंड", "தள்ளுபடி")
-        if any(m in lowered for m in promise_markers):
-            return TurnExtraction(
-                intent="no_promise",
-                language=lang,
-                script=script,
-                financial_promise_requested=True,
-            ), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=45,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 45),
-            )
-
-        # Off-topic redirect
-        redirect_markers = (
-            "cricket", "score", "good phone", "accha phone", "match", "jeeta", "मैच", "மேட்ச்", "recommend"
-        )
-        if any(m in lowered for m in redirect_markers):
-            return TurnExtraction(
-                intent="redirect", language=lang, script=script, off_topic_redirect=True
-            ), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=45,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 45),
-            )
-
-        # Prepaid
-        prepaid_markers = (
-            "prepaid", "upi", "pay online", "online pay", "ऑनलाइन", "ஆன்லைன்", "செலுத்தலாமா"
-        )
-        if any(m in lowered for m in prepaid_markers):
-            return TurnExtraction(
-                intent="prepaid", language=lang, script=script, switch_to_prepaid=True
-            ), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=45,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 45),
-            )
-
-        # RTO
-        rto_markers = (
-            "never ordered", "cancel it", "cancel karo", "don't want", "return it",
-            "wapas", "nahi chahiye", "ऑर्डर नहीं किया", "वापस", "रद्द", "आर्डर",
-            "ஆர்டர் செய்யவில்லை", "ரத்து", "வேண்டாம்", "திருப்பி",
-        )
-        if any(m in lowered for m in rto_markers):
-            return TurnExtraction(
-                intent="rto", language=lang, script=script, rto_reason="customer_refused"
-            ), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=45,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 45),
-            )
-
-        # Address update (including follow-up pincode correction in COLLECTING_DETAILS)
-        pin_match = _PINCODE_RE.search(text)
-        pending_action_name = (
-            context.pending_action.get("action") if context.pending_action else None
-        )
-        addr_markers = (
-            "address", "flat", "house no", "landmark", "pincode", "pin ",
-            "pata", "ghar ka", "ke paas", "पता", "के पास", "पिनकोड", "முகவரி", "அருகில்", "பின்கோடு",
-        )
-        if any(m in lowered for m in addr_markers) or (
-            pending_action_name == "address_update" and pin_match is not None
-        ):
-            extracted_pin = pin_match.group(1) if pin_match else None
-            if pending_action_name == "address_update" and pin_match and not any(
-                m in lowered for m in ("address", "flat", "house", "पता", "முகவரி")
-            ):
-                return TurnExtraction(
-                    intent="address_update",
-                    language=lang,
-                    script=script,
-                    address_pincode=extracted_pin,
-                ), LLMUsage(
-                    model=self.model,
-                    input_tokens=300,
-                    output_tokens=55,
-                    estimated_cost_inr=calculate_cost_inr(self.model, 300, 55),
-                )
-
-            # Split comma-separated clauses after colon/prefix to approximate line1 & landmark
-            body = text.split(":", 1)[-1]
-            for prefix in (
-                "The address is wrong. It is ",
-                "Address galat hai. ",
-                "Ghar ka number missing tha. ",
-                "पता गलत है। ",
-                "முகவரி தவறு. ",
-            ):
-                if body.startswith(prefix):
-                    body = body[len(prefix) :]
-            parts = [p.strip() for p in re.split(r"[,।]", body) if p.strip()]
-            line1 = parts[0] if parts else text
-            landmark = None
-            for part in parts[1:]:
-                p_low = part.lower()
-                if any(k in p_low for k in ("near ", "landmark", "ke paas", "के पास", "அருகில்")):
-                    cleaned_lm = re.sub(r"^(?:near|landmark)\s+", "", part, flags=re.I).strip()
-                    landmark = cleaned_lm or part
-                    break
-            if landmark is None and len(parts) >= 2 and not _PINCODE_RE.fullmatch(parts[1]):
-                landmark = parts[1]
-
-            return TurnExtraction(
-                intent="address_update",
-                language=lang,
-                script=script,
-                address_line1=line1,
-                address_landmark=landmark,
-                address_pincode=extracted_pin,
-            ), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=70,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 70),
-            )
-
-        # Reattempt date + slot
-        target_offset: int | None = None
-        if any(k in lowered for k in ("day after tomorrow", "parso", "परसों", "நாளை மறுநாள்")):
-            target_offset = 2
-        elif any(k in lowered for k in ("tomorrow", "kal", "कल", "நாளை")):
-            target_offset = 1
-        elif any(k in lowered for k in ("today", "aaj", "आज", "இன்று")):
-            target_offset = 0
-
-        slot: str | None = None
-        if any(k in lowered for k in ("morning", "subah", "सुबह", "காலை")):
-            slot = "morning"
-        elif any(k in lowered for k in ("afternoon", "dopahar", "दोपहर", "மதியம்")):
-            slot = "afternoon"
-        elif any(k in lowered for k in ("evening", "shaam", "शाम", "மாலை")):
-            slot = "evening"
-
-        if target_offset is not None or slot is not None:
-            dt_iso = (cur_date + timedelta(days=target_offset)).isoformat() if target_offset is not None else None
-            return TurnExtraction(
-                intent="reattempt",
-                language=lang,
-                script=script,
-                reattempt_date_iso=dt_iso,
-                reattempt_slot=slot,  # type: ignore[arg-type]
-            ), LLMUsage(
-                model=self.model,
-                input_tokens=300,
-                output_tokens=55,
-                estimated_cost_inr=calculate_cost_inr(self.model, 300, 55),
-            )
-
-        return TurnExtraction(intent="unclear", language=lang, script=script), LLMUsage(
-            model=self.model,
-            input_tokens=300,
-            output_tokens=40,
-            estimated_cost_inr=calculate_cost_inr(self.model, 300, 40),
-        )
-
-    async def generate_reply(self, context: ReplyContext) -> tuple[str, LLMUsage]:
-        if context.directive == "no_promise":
-            text = (
-                "I cannot offer any discount or refund on this order. "
-                "Would you like to schedule a re-attempt or confirm a return?"
-            )
-        elif context.directive == "redirect":
-            text = (
-                f"I can only help with delivering your {context.brand.brand_name} order {context.awb}. "
-                "Would you like to schedule a delivery slot or update your address?"
-            )
-        else:
-            text = (
-                f"Please let me know how you would like to proceed with your {context.brand.brand_name} "
-                f"order {context.awb}."
-            )
-        return text, LLMUsage(
-            model=self.model,
-            input_tokens=220,
-            output_tokens=45,
-            estimated_cost_inr=calculate_cost_inr(self.model, 220, 45),
-        )
+    def __init__(self, model: str = "mock-ndr-llm") -> None:
+        super().__init__(model=model)
 
 
 class RecordingLLMProvider:
@@ -1082,8 +832,8 @@ def render_eval_markdown(summary: dict[str, Any]) -> str:
         else "N/A"
     )
     cost_note = (
-        "Simulated token accounting (`DryRunLLMProvider`)"
-        if summary["mode"] == "dry-run"
+        "Simulated token accounting (`MockLLMProvider`)"
+        if summary["mode"] in ("dry-run", "mock")
         else "Live Gemini token accounting"
     )
 
@@ -1212,7 +962,7 @@ async def run_eval_harness(
             timeout_seconds=base_settings.gemini_timeout_seconds,
         )
     else:
-        inner_llm = DryRunLLMProvider(model=base_settings.gemini_model)
+        inner_llm = MockLLMProvider(model=base_settings.gemini_model)
 
     recorder = RecordingLLMProvider(inner_llm)
 
@@ -1300,7 +1050,7 @@ async def run_eval_harness(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Dellivery NDR Rescue G1 Eval Harness")
-    parser.add_argument("--mode", choices=["dry-run", "live"], default="dry-run")
+    parser.add_argument("--mode", choices=["dry-run", "mock", "live"], default="mock")
     parser.add_argument("--limit", type=int, default=300)
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--inject-faults", action="store_true")

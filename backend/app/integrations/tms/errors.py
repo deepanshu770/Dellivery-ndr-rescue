@@ -54,6 +54,15 @@ class TMSUpstreamError(TMSError):
     retryable = True
 
 
+class TMSCircuitOpenError(TMSError):
+    """Fast-fail error raised when the TMS circuit breaker is OPEN during an outage."""
+
+    retryable = True
+
+    def __init__(self, message: str = "TMS circuit breaker is OPEN") -> None:
+        super().__init__("CIRCUIT_OPEN", message, http_status=503, retryable=True)
+
+
 class TMSTransportError(TMSError):
     """Retryable network timeout or transport-level failure."""
 

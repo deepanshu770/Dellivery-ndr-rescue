@@ -1,8 +1,10 @@
 """Resilient multi-tenant Dellivery TMS integration package."""
 
+from app.integrations.tms.circuit_breaker import CircuitState, TMSCircuitBreaker
 from app.integrations.tms.client import MutationExecutionResult, TMSClient
 from app.integrations.tms.errors import (
     TMSAuthError,
+    TMSCircuitOpenError,
     TMSConflictError,
     TMSError,
     TMSNotFoundError,
@@ -30,6 +32,7 @@ from app.integrations.tms.reconciler import (
 )
 
 __all__ = [
+    "CircuitState",
     "MutationExecutionResult",
     "NdrSyncResult",
     "PINCODE_PATTERN",
@@ -37,6 +40,8 @@ __all__ = [
     "PincodeService",
     "Priority",
     "TMSAuthError",
+    "TMSCircuitBreaker",
+    "TMSCircuitOpenError",
     "TMSClient",
     "TMSConflictError",
     "TMSError",

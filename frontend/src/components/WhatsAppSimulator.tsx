@@ -70,7 +70,7 @@ export function WhatsAppSimulator() {
 
   const refreshDetail = useCallback(
     async (awb: string, signal?: AbortSignal) => {
-      const res = await fetchOpsShipmentDetail(awb, false, { signal });
+      const res = await fetchOpsShipmentDetail(awb, true, { signal });
       if (!res.ok) {
         return;
       }
@@ -145,7 +145,7 @@ export function WhatsAppSimulator() {
     setAwbInput(queryAwb);
     void (async () => {
       setStarting(true);
-      const existing = await fetchOpsShipmentDetail(queryAwb);
+      const existing = await fetchOpsShipmentDetail(queryAwb, true);
       if (existing.ok && existing.data.conversation) {
         const d = existing.data;
         const conv = d.conversation!;

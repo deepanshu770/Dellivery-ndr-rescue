@@ -289,4 +289,78 @@ describe("OpsConsole", () => {
       JSON.stringify({ text: "Human agent checking slot availability now." })
     );
   });
+
+  it("opens Brand Configs modal, loads brands, and persists updated brand policy", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/api/ops/metrics")) {
+        return new Response(JSON.stringify(MOCK_METRICS), { status: 200 });
+      }
+      if (url.includes("/api/ops/shipments?")) {
+        return new Response(JSON.stringify(MOCK_LIST), { status: 200 });
+      }
+      if (url.endsWith("/api/ops/brands") && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                brand_name: "boAt",
+                tone: "upbeat_helpful",
+                allowed_actions: ["reattempt", "address", "payment_mode", "rto", "opt_out"],
+                supported_languages: ["en", "hinglish", "hi", "ta"],
+                default_language: "en",
+                custom_rules: {},
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/api/ops/brands/boAt") && init?.method === "PUT") {
+        return new Response(
+          JSON.stringify({
+            brand_name: "boAt",
+            tone: "polite_crisp",
+            allowed_actions: ["reattempt", "address", "payment_mode", "rto", "opt_out"],
+            supported_languages: ["en", "hinglish", "hi", "ta"],
+            default_language: "hinglish",
+            custom_rules: {},
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ detail: "Unexpected URL" }), {
+        status: 404,
+      });
+    });
+
+    render(<OpsConsole />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Brand Configs/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Brand Configs/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Per-Brand Policy Configuration (G2)")).toBeInTheDocument();
+    });
+
+    await user.selectOptions(screen.getByLabelText("Brand Tone"), "polite_crisp");
+    await user.selectOptions(
+      screen.getByLabelText(/Default Opening Language/i),
+      "hinglish"
+    );
+    await user.click(screen.getByRole("button", { name: /Save Brand Config/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Saved configuration for boAt.")).toBeInTheDocument();
+    });
+
+    const putCall = fetchMock.mock.calls.find(
+      ([u, i]) => String(u).endsWith("/api/ops/brands/boAt") && i?.method === "PUT"
+    );
+    expect(putCall).toBeDefined();
+  });
 });

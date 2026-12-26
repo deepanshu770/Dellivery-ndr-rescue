@@ -8,7 +8,7 @@ import pytest
 import respx
 from sqlalchemy import delete, select
 
-from app.agent.llm_provider import GeminiLLMProvider
+from app.agent.mock_llm import MockLLMProvider
 from app.core.config import get_settings
 from app.core.key_vault import TenantKeyVault
 from app.core.security import hash_tenant_key
@@ -85,13 +85,8 @@ async def _no_sleep(_: float) -> None:
     return None
 
 
-def _build_real_llm(settings) -> GeminiLLMProvider:
-    return GeminiLLMProvider(
-        api_key=settings.gemini_api_key,
-        model=settings.gemini_model,
-        fallback_model=settings.gemini_fallback_model,
-        timeout_seconds=settings.gemini_timeout_seconds,
-    )
+def _build_real_llm(_settings) -> MockLLMProvider:
+    return MockLLMProvider(model="mock-ndr-llm")
 
 
 async def test_eval_hooks_disabled_returns_404(db_engine) -> None:
@@ -104,12 +99,7 @@ async def test_eval_hooks_disabled_returns_404(db_engine) -> None:
         settings_override=settings,
         session_factory=session_factory,
         tms_client=tms,
-        llm_provider=GeminiLLMProvider(
-            api_key=settings.gemini_api_key or "unused-when-disabled",
-            model=settings.gemini_model,
-            fallback_model=settings.gemini_fallback_model,
-            timeout_seconds=settings.gemini_timeout_seconds,
-        ),
+        llm_provider=MockLLMProvider(model="mock-ndr-llm"),
     )
     try:
         transport = httpx.ASGITransport(app=app)

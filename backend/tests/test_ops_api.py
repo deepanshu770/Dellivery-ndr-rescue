@@ -359,6 +359,54 @@ async def test_ops_shipments_filters_takeover_chat_suppression_and_metrics(db_en
                 sync_resp = await client.post("/api/ops/sync", json={"max_pages": 1, "per_page": 50})
                 assert sync_resp.status_code == 200
                 assert sync_resp.json()["newly_inserted"] == 1
+
+            # G2 Brand Config list & update endpoints
+            brands_resp = await client.get("/api/ops/brands")
+            assert brands_resp.status_code == 200
+            brands_items = brands_resp.json()["items"]
+            assert len(brands_items) >= 10
+            assert any(b["brand_name"] == "boAt" for b in brands_items)
+
+            bad_brand_put = await client.put(
+                "/api/ops/brands/boAt",
+                json={
+                    "tone": "upbeat_helpful",
+                    "allowed_actions": ["reattempt"],
+                    "supported_languages": ["en"],
+                    "default_language": "ta",
+                },
+            )
+            assert bad_brand_put.status_code == 422
+
+            orig_boat = next(b for b in brands_items if b["brand_name"] == "boAt")
+            try:
+                upd_resp = await client.put(
+                    "/api/ops/brands/boAt",
+                    json={
+                        "tone": "polite_crisp",
+                        "allowed_actions": ["reattempt", "address"],
+                        "supported_languages": ["en", "hinglish"],
+                        "default_language": "hinglish",
+                    },
+                )
+                assert upd_resp.status_code == 200
+                upd_json = upd_resp.json()
+                assert upd_json["tone"] == "polite_crisp"
+                assert upd_json["allowed_actions"] == ["reattempt", "address"]
+                assert upd_json["supported_languages"] == ["en", "hinglish"]
+                assert upd_json["default_language"] == "hinglish"
+            finally:
+                # Restore seeded boAt configuration
+                await client.put(
+                    "/api/ops/brands/boAt",
+                    json={
+                        "tone": orig_boat["tone"],
+                        "allowed_actions": orig_boat["allowed_actions"],
+                        "supported_languages": orig_boat["supported_languages"],
+                        "default_language": orig_boat["default_language"],
+                        "custom_rules": orig_boat["custom_rules"],
+                    },
+                )
     finally:
         await tms.aclose()
         async with session_factory() as session:

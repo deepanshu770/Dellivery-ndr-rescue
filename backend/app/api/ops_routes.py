@@ -6,8 +6,9 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.pii_vault import mask_text
@@ -28,7 +29,9 @@ from app.domain.enums import (
     LanguageCode,
     MessageDirection,
     MessageSender,
+    MutationStatus,
     OutcomeClass,
+    TmsActionType,
 )
 from app.domain.fsm import TERMINAL_STATES
 from app.integrations.tms.client import TMSClient
@@ -36,10 +39,12 @@ from app.integrations.tms.ndr_sync import sync_open_ndrs
 from app.models.conversation import Conversation, Message
 from app.models.ledger import ShipmentEvent, TmsMutation
 from app.models.shipment import Shipment
+from app.models.tenant import BrandConfig
 from app.repositories.conversation_repo import (
     lock_conversation_for_update,
     record_shipment_event,
 )
+from app.workers.outbox_worker import OUTBOX_DEAD_LETTER_PREFIX
 
 router = APIRouter(tags=["ops"])
 
@@ -233,6 +238,33 @@ class OpsSyncResponse(BaseModel):
     updated_existing: int
     last_page_fetched: int
     next_page: int | None
+
+
+class BrandConfigOut(BaseModel):
+    brand_name: str
+    tone: str
+    allowed_actions: list[TmsActionType]
+    supported_languages: list[LanguageCode]
+    default_language: LanguageCode
+    custom_rules: dict[str, Any]
+
+
+class BrandConfigListResponse(BaseModel):
+    items: list[BrandConfigOut]
+
+
+class BrandConfigUpdateRequest(BaseModel):
+    tone: str = Field(min_length=1, max_length=64)
+    allowed_actions: list[TmsActionType] = Field(min_length=1)
+    supported_languages: list[LanguageCode] = Field(min_length=1)
+    default_language: LanguageCode
+    custom_rules: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _validate_default_in_supported(self) -> "BrandConfigUpdateRequest":
+        if self.default_language not in self.supported_languages:
+            raise ValueError("default_language must be included in supported_languages")
+        return self
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -797,4 +829,125 @@ async def ops_sync_ndrs(
         updated_existing=res.updated_existing,
         last_page_fetched=res.last_page_fetched,
         next_page=res.next_page,
+    )
+
+
+def _brand_to_out(cfg: BrandConfig) -> BrandConfigOut:
+    return BrandConfigOut(
+        brand_name=cfg.brand_name,
+        tone=cfg.tone,
+        allowed_actions=[TmsActionType(a) for a in (cfg.allowed_actions or [])],
+        supported_languages=[LanguageCode(l) for l in (cfg.supported_languages or [])],
+        default_language=LanguageCode(cfg.default_language),
+        custom_rules=dict(cfg.custom_rules or {}),
+    )
+
+
+@router.get("/api/ops/brands", response_model=BrandConfigListResponse)
+async def list_brand_configs(
+    _: str = Depends(resolve_ops_tenant_hash),
+    session: AsyncSession = Depends(get_db),
+) -> BrandConfigListResponse:
+    """List all per-brand tone, allowed_actions, and language configs (G2)."""
+    rows = (
+        await session.execute(select(BrandConfig).order_by(BrandConfig.brand_name.asc()))
+    ).scalars().all()
+    return BrandConfigListResponse(items=[_brand_to_out(r) for r in rows])
+
+
+@router.put("/api/ops/brands/{brand_name}", response_model=BrandConfigOut)
+async def upsert_brand_config(
+    brand_name: str,
+    payload: BrandConfigUpdateRequest,
+    _: str = Depends(resolve_ops_tenant_hash),
+    session: AsyncSession = Depends(get_db),
+) -> BrandConfigOut:
+    """Create or update a brand's tone, allowed_actions, and language settings (G2)."""
+    clean_brand = brand_name.strip()
+    if not clean_brand:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="brand_name must not be empty",
+        )
+
+    dedup_actions = list(dict.fromkeys(a.value for a in payload.allowed_actions))
+    dedup_langs = list(dict.fromkeys(l.value for l in payload.supported_languages))
+
+    async with session.begin():
+        existing = (
+            await session.execute(
+                select(BrandConfig).where(BrandConfig.brand_name == clean_brand)
+            )
+        ).scalar_one_or_none()
+        effective_rules = (
+            dict(payload.custom_rules)
+            if payload.custom_rules is not None
+            else (dict(existing.custom_rules) if existing is not None else {})
+        )
+        stmt = (
+            pg_insert(BrandConfig)
+            .values(
+                brand_name=clean_brand,
+                tone=payload.tone.strip(),
+                allowed_actions=dedup_actions,
+                supported_languages=dedup_langs,
+                default_language=payload.default_language.value,
+                custom_rules=effective_rules,
+            )
+            .on_conflict_do_update(
+                index_elements=[BrandConfig.brand_name],
+                set_={
+                    "tone": payload.tone.strip(),
+                    "allowed_actions": dedup_actions,
+                    "supported_languages": dedup_langs,
+                    "default_language": payload.default_language.value,
+                    "custom_rules": effective_rules,
+                },
+            )
+            .returning(BrandConfig)
+        )
+        saved = (
+            await session.execute(
+                stmt,
+                execution_options={"populate_existing": True},
+            )
+        ).scalar_one()
+
+    return _brand_to_out(saved)
+
+
+class OutboxRequeueResponse(BaseModel):
+    requeued_count: int
+    circuit_state: str
+
+
+@router.post("/api/ops/outbox/requeue", response_model=OutboxRequeueResponse)
+async def requeue_dead_letter_outbox(
+    tenant_hash: str = Depends(resolve_ops_tenant_hash),
+    tms_client: TMSClient = Depends(get_tms_client),
+    session: AsyncSession = Depends(get_db),
+) -> OutboxRequeueResponse:
+    """Re-queue dead-lettered outbox mutations back to PENDING after an extended TMS outage."""
+    async with session.begin():
+        rows = (
+            await session.execute(
+                select(TmsMutation)
+                .where(
+                    TmsMutation.tenant_key_hash == tenant_hash,
+                    TmsMutation.status == MutationStatus.FAILED_TERMINAL,
+                    TmsMutation.last_error.startswith(OUTBOX_DEAD_LETTER_PREFIX),
+                )
+                .with_for_update()
+            )
+        ).scalars().all()
+        for mut in rows:
+            mut.status = MutationStatus.PENDING
+            mut.attempts = 0
+            mut.last_error = None
+        await session.flush()
+
+    tms_client.circuit_breaker.record_success()
+    return OutboxRequeueResponse(
+        requeued_count=len(rows),
+        circuit_state=tms_client.circuit_breaker.state.value,
     )

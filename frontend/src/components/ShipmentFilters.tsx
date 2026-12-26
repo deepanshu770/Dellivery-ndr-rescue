@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { RefreshCw, Search, X } from "lucide-react";
+import { RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import {
   ALL_FAILURE_REASONS,
   ALL_FSM_STATES,
@@ -43,6 +43,7 @@ interface ShipmentFiltersProps {
   onFilterChange: (patch: Partial<OpsShipmentFilters>) => void;
   onClearFilters: () => void;
   onToggleAutoRefresh: () => void;
+  onOpenBrandConfigs?: () => void;
   onSync: () => void;
 }
 
@@ -56,6 +57,7 @@ export function ShipmentFilters({
   onFilterChange,
   onClearFilters,
   onToggleAutoRefresh,
+  onOpenBrandConfigs,
   onSync,
 }: ShipmentFiltersProps) {
   const brandOptions = Array.from(new Set([...KNOWN_BRANDS, ...availableBrands])).sort();
@@ -210,6 +212,17 @@ export function ShipmentFilters({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {onOpenBrandConfigs && (
+            <button
+              type="button"
+              onClick={onOpenBrandConfigs}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+              Brand Configs
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onToggleAutoRefresh}

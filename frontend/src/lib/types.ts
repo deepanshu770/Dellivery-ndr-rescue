@@ -84,6 +84,21 @@ export const ALL_OUTCOME_CLASSES: readonly OutcomeClass[] = [
 
 export type HandlerMode = "BOT" | "HUMAN";
 
+export type TmsActionType =
+  | "reattempt"
+  | "address"
+  | "payment_mode"
+  | "rto"
+  | "opt_out";
+
+export const ALL_TMS_ACTIONS: readonly TmsActionType[] = [
+  "reattempt",
+  "address",
+  "payment_mode",
+  "rto",
+  "opt_out",
+] as const;
+
 export type LanguageCode = "en" | "hi" | "hinglish" | "ta";
 
 export const ALL_LANGUAGES: readonly LanguageCode[] = [
@@ -328,4 +343,25 @@ export interface ChatSendMessageResponse {
   new_messages: ChatOutboundText[];
   messages: ChatMessageItem[];
   events: ChatEventItem[];
+}
+
+export interface BrandConfigItem {
+  brand_name: string;
+  tone: string;
+  allowed_actions: TmsActionType[];
+  supported_languages: LanguageCode[];
+  default_language: LanguageCode;
+  custom_rules: Record<string, unknown>;
+}
+
+export interface BrandConfigListResponse {
+  items: BrandConfigItem[];
+}
+
+export interface BrandConfigUpdateRequest {
+  tone: string;
+  allowed_actions: TmsActionType[];
+  supported_languages: LanguageCode[];
+  default_language: LanguageCode;
+  custom_rules?: Record<string, unknown>;
 }

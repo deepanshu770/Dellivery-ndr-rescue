@@ -256,17 +256,53 @@ def parse_language_code(raw: str | None) -> LanguageCode | None:
     return None
 
 
+def _allowed_brand_languages(brand: BrandContext | None) -> list[LanguageCode]:
+    if brand is None or not brand.supported_languages:
+        return []
+    allowed: list[LanguageCode] = []
+    for raw in brand.supported_languages:
+        parsed = parse_language_code(raw)
+        if parsed is not None and parsed not in allowed:
+            allowed.append(parsed)
+    return allowed
+
+
+def _brand_fallback_language(
+    brand: BrandContext | None,
+    allowed: list[LanguageCode],
+) -> LanguageCode:
+    if brand is not None:
+        default_lang = parse_language_code(brand.default_language)
+        if default_lang is not None and (not allowed or default_lang in allowed):
+            return default_lang
+    if allowed:
+        return allowed[0]
+    return LanguageCode.EN
+
+
 def resolve_opening_language(
     preferred_language: str | None,
     brand: BrandContext | None,
 ) -> tuple[LanguageCode, ScriptCode]:
-    """Select opening language/script, falling back to brand default (or en) when null."""
+    """Select opening language/script, respecting brand supported_languages & default."""
+    allowed = _allowed_brand_languages(brand)
     lang = parse_language_code(preferred_language)
-    if lang is None and brand is not None:
-        lang = parse_language_code(brand.default_language)
-    if lang is None:
-        lang = LanguageCode.EN
+    if lang is None or (allowed and lang not in allowed):
+        lang = _brand_fallback_language(brand, allowed)
     return lang, default_script_for_language(lang)
+
+
+def enforce_supported_language(
+    language: LanguageCode,
+    script: ScriptCode,
+    brand: BrandContext | None,
+) -> tuple[LanguageCode, ScriptCode]:
+    """Clamp turn reply language/script to brand.supported_languages when restricted."""
+    allowed = _allowed_brand_languages(brand)
+    if not allowed or language in allowed:
+        return language, script
+    fallback_lang = _brand_fallback_language(brand, allowed)
+    return fallback_lang, default_script_for_language(fallback_lang)
 
 
 def render_opening_message(
@@ -316,6 +352,32 @@ def render_no_promise_fallback(language: LanguageCode) -> str:
 def render_redirect_fallback(language: LanguageCode, brand: BrandContext, awb: str) -> str:
     """Return polite off-topic redirect message."""
     tpl = _REDIRECT_FALLBACK.get(language, _REDIRECT_FALLBACK[LanguageCode.EN])
+    return tpl.format(brand=brand.brand_name, awb=awb)
+
+
+_HUMAN_HANDOFF: dict[LanguageCode, str] = {
+    LanguageCode.EN: (
+        "Thank you for your patience. I am transferring your {brand} order {awb} query "
+        "to our human support specialist, who will assist you shortly."
+    ),
+    LanguageCode.HINGLISH: (
+        "Dhanyavaad. Main aapke {brand} order {awb} ki query hamare human support specialist "
+        "ko transfer kar raha hoon, woh jaldi hi aapse baat karenge."
+    ),
+    LanguageCode.HI: (
+        "आपके धैर्य के लिए धन्यवाद। मैं आपके {brand} ऑर्डर {awb} का अनुरोध हमारी मानव सहायता टीम "
+        "को भेज रहा हूँ, वे शीघ्र आपसे संपर्क करेंगे।"
+    ),
+    LanguageCode.TA: (
+        "உங்கள் பொறுமைக்கு நன்றி. உங்கள் {brand} ஆர்டர் {awb} கோரிக்கையை எங்கள் மனித உதவி குழுவிற்கு "
+        "மாற்றுகிறேன்; அவர்கள் விரைவில் உங்களுக்கு உதவுவார்கள்."
+    ),
+}
+
+
+def render_human_handoff(language: LanguageCode, brand: BrandContext, awb: str) -> str:
+    """Return polite handoff notice when automated cost/turn limits trigger HUMAN takeover."""
+    tpl = _HUMAN_HANDOFF.get(language, _HUMAN_HANDOFF[LanguageCode.EN])
     return tpl.format(brand=brand.brand_name, awb=awb)
 
 
@@ -475,12 +537,12 @@ def render_confirmation_prompt(
 
     if action == "rto":
         if language == LanguageCode.HI:
-            return "कृपया पुष्टि करें: क्या आप वाकई इस ऑर्डर को वापस (रिटर्न / RTO) भेजना चाहते हैं? (हाँ/नहीं)"
+            return "कृपया पुष्टि करें (यदि परिवार के किसी सदस्य ने ऑर्डर नहीं किया है): क्या आप वाकई इस ऑर्डर को वापस (रिटर्न / RTO) भेजना चाहते हैं? (हाँ/नहीं)"
         if language == LanguageCode.HINGLISH:
-            return "Kripya confirm karein: kya aap sach mein is order ko return (RTO) karwana chahte hain? (Yes/No)"
+            return "Kripya confirm karein (agar ghar ke kisi member ne order nahi kiya tha): kya aap sach mein is order ko return (RTO) karwana chahte hain? (Yes/No)"
         if language == LanguageCode.TA:
-            return "தயவுசெய்து உறுதிப்படுத்தவும்: இந்த ஆர்டரை ரிட்டர்ன் (RTO) செய்ய வேண்டுமா? (ஆம்/இல்லை)"
-        return "Please confirm: would you like us to cancel delivery and return (RTO) this order to sender? Reply Yes to confirm."
+            return "தயவுசெய்து உறுதிப்படுத்தவும் (குடும்பத்தில் யாரும் ஆர்டர் செய்யவில்லை எனில்): இந்த ஆர்டரை ரிட்டர்ன் (RTO) செய்ய வேண்டுமா? (ஆம்/இல்லை)"
+        return "Please confirm (if no family member placed this order): would you like us to cancel delivery and return (RTO) this order to sender? Reply Yes to confirm."
 
     return "Please confirm if you would like me to proceed with this update (Yes/No)."
 
@@ -565,3 +627,26 @@ def render_tms_error_recovery(language: LanguageCode, *, is_conflict: bool) -> s
     if language == LanguageCode.TA:
         return "இந்த விவரங்கள் ஏற்கப்படவில்லை. தயவுசெய்து சரியான விவரங்களை மீண்டும் அனுப்பவும்."
     return "Those details could not be accepted by our delivery system. Please share updated details so we can try again."
+
+
+def render_tms_outbox_queued(language: LanguageCode) -> str:
+    """Immediate polite reply when confirmed update is queued in the outbox during TMS 5xx outage."""
+    if language == LanguageCode.HI:
+        return (
+            "आपकी पुष्टि सहेज ली गई है। हमारा डिलीवरी सिस्टम अभी अस्थायी रूप से धीमा है, "
+            "इसलिए आपका अपडेट सुरक्षित कतार में रख दिया गया है और जल्द ही स्वतः अपडेट हो जाएगा।"
+        )
+    if language == LanguageCode.HINGLISH:
+        return (
+            "Aapki confirmation save kar li gayi hai. Hamara delivery system abhi temporarily busy hai, "
+            "isliye aapka update queue mein save kar diya gaya hai aur jaldi hi automatically sync ho jayega."
+        )
+    if language == LanguageCode.TA:
+        return (
+            "உங்கள் உறுதிப்படுத்தல் சேமிக்கப்பட்டது. எங்கள் டெலிவரி அமைப்பு தற்போது தற்காலிகமாக பிஸியாக உள்ளது; "
+            "உங்கள் புதுப்பிப்பு பாதுகாப்பாக வரிசையில் வைக்கப்பட்டுள்ளது மற்றும் விரைவில் தானாகவே சேமிக்கப்படும்."
+        )
+    return (
+        "Thank you — I've saved your confirmed request. Our delivery system is temporarily busy, "
+        "so your update has been queued safely and will sync automatically shortly."
+    )

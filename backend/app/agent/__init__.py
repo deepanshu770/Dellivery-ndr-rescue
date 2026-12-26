@@ -12,6 +12,7 @@ from app.agent.llm_provider import (
     TurnExtraction,
     calculate_cost_inr,
 )
+from app.agent.mock_llm import MockLLMProvider
 from app.agent.orchestrator import (
     ConversationOrchestrator,
     ConversationStartResult,
@@ -43,6 +44,7 @@ __all__ = [
     "LLMProvider",
     "LLMProviderError",
     "LLMUsage",
+    "MockLLMProvider",
     "ReplyContext",
     "TurnExtraction",
     "TurnResult",

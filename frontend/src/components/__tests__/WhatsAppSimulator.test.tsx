@@ -9,8 +9,10 @@ import type {
   OpsShipmentDetailResponse,
 } from "@/lib/types";
 
+const mockSearchParams = vi.fn(() => new URLSearchParams(""));
+
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(""),
+  useSearchParams: () => mockSearchParams(),
 }));
 
 vi.mock("next/link", () => ({
@@ -123,6 +125,7 @@ describe("WhatsAppSimulator", () => {
   });
 
   it("starts chat, guards against double-submit, updates inspector, and handles empty messages silently", async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams(""));
     const user = userEvent.setup();
     let sendCallCount = 0;
     let resolveDeferredSend: ((res: Response) => void) | null = null;
@@ -206,7 +209,7 @@ describe("WhatsAppSimulator", () => {
         );
       }
 
-      if (url.endsWith("/api/ops/shipments/DLVR5001")) {
+      if (url.includes("/api/ops/shipments/DLVR5001")) {
         return Promise.resolve(
           new Response(JSON.stringify(makeDetail(currentState, currentOutcome)), {
             status: 200,
@@ -310,5 +313,51 @@ describe("WhatsAppSimulator", () => {
       expect(screen.getByText("CLOSED_OPT_OUT")).toBeInTheDocument();
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("deep-links with ?awb= and displays unmasked customer name instead of [NAME_1]", async () => {
+    mockSearchParams.mockReturnValue(new URLSearchParams("awb=DLVR5001"));
+
+    const detailWithMessages = makeDetail("RESOLVED_REATTEMPT", "reattempt");
+    detailWithMessages.messages = [
+      {
+        id: "m1",
+        direction: "OUTBOUND",
+        sender: "BOT",
+        masked_text: "Hello [NAME_1], your order DLVR5001 is scheduled.",
+        raw_text: "Hello Riya, your order DLVR5001 is scheduled.",
+        detected_language: "en",
+        detected_script: "latin",
+        created_at: "2026-12-23T10:00:00Z",
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/ops/shipments?")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ total: 0, page: 1, per_page: 100, items: [] }), {
+            status: 200,
+          })
+        );
+      }
+      if (url.includes("/api/ops/shipments/DLVR5001?include_raw=true")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(detailWithMessages), { status: 200 })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ detail: "Not found" }), { status: 404 })
+      );
+    });
+
+    render(<WhatsAppSimulator />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Hello Riya, your order DLVR5001 is scheduled.")
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/\[NAME_1\]/)).not.toBeInTheDocument();
   });
 });

@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.llm_provider import (
@@ -15,6 +16,7 @@ from app.agent.llm_provider import (
     ExtractionContext,
     LLMMessage,
     LLMProvider,
+    LLMProviderError,
     LLMUsage,
     ReplyContext,
     TurnExtraction,
@@ -33,11 +35,12 @@ from app.agent.safety import (
 )
 from app.agent.templates import (
     brand_context_from_model,
+    enforce_supported_language,
     render_abuse_closure,
     render_address_validation_prompt,
     render_brand_action_disallowed,
     render_confirmation_prompt,
-    render_family_check_before_rto,
+    render_human_handoff,
     render_no_promise_fallback,
     render_no_reply_reminder,
     render_opening_message,
@@ -46,8 +49,10 @@ from app.agent.templates import (
     render_redirect_fallback,
     render_resolution_success,
     render_tms_error_recovery,
+    render_tms_outbox_queued,
     resolve_opening_language,
 )
+from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.security import hash_tenant_key
 from app.domain.enums import (
@@ -58,10 +63,13 @@ from app.domain.enums import (
     LanguageCode,
     MessageDirection,
     MessageSender,
+    MutationStatus,
     OutcomeClass,
     ScriptCode,
     TmsActionType,
 )
+from app.domain.idempotency import build_idempotency_key
+from app.core.security import canonical_json, hash_tenant_key, scrub_pii_text
 from app.domain.fsm import (
     NON_TERMINAL_STATES,
     AddressUpdateContext,
@@ -72,10 +80,11 @@ from app.domain.fsm import (
 )
 from app.domain.scheduling import IST, next_valid_dates, to_ist_date, validate_reattempt_schedule
 from app.integrations.tms.client import TMSClient
-from app.integrations.tms.errors import TMSConflictError, TMSValidationError
+from app.integrations.tms.errors import TMSConflictError, TMSError, TMSValidationError
 from app.integrations.tms.ndr_sync import hydrate_shipment_for_eval
 from app.integrations.tms.pincode_service import PincodeService
 from app.models.conversation import Conversation, Message
+from app.models.ledger import TmsMutation
 from app.models.shipment import Shipment
 from app.models.tenant import BrandConfig
 from app.repositories.conversation_repo import (
@@ -126,6 +135,7 @@ class TurnResult:
     bot_replies_masked: list[str]
     tms_action_executed: TmsActionType | None = None
     safety_guard_triggered: bool = False
+    auto_human_takeover: bool = False
     turn_input_tokens: int = 0
     turn_output_tokens: int = 0
     turn_cost_inr: Decimal = Decimal("0.0000")
@@ -376,6 +386,152 @@ async def start_conversation(
         return await _impl()
 
 
+async def _trigger_auto_human_takeover(
+    session: AsyncSession,
+    *,
+    tenant_hash: str,
+    conv: Conversation,
+    shipment: Shipment,
+    brand_ctx: BrandContext,
+    language: LanguageCode,
+    script: ScriptCode,
+    reason: str,
+    max_cost_inr: Decimal,
+    max_turns: int,
+    turn_in_tokens: int = 0,
+    turn_out_tokens: int = 0,
+    turn_cost_inr: Decimal = Decimal("0.0000"),
+    out_created_at: datetime | None = None,
+) -> TurnResult:
+    """Flip handler_mode to HUMAN, emit AUTO_HUMAN_TAKEOVER event, and send handoff message."""
+    conv.handler_mode = HandlerMode.HUMAN
+    reply_masked = render_human_handoff(language, brand_ctx, conv.awb)
+    vault_map = await get_vault_mapping(session, conv.id)
+    reply_raw = rehydrate_from_mapping(reply_masked, vault_map)
+    msg_kwargs: dict[str, Any] = {}
+    if out_created_at is not None:
+        msg_kwargs["created_at"] = out_created_at
+    session.add(
+        Message(
+            conversation_id=conv.id,
+            direction=MessageDirection.OUTBOUND,
+            sender=MessageSender.BOT,
+            raw_text=reply_raw,
+            masked_text=reply_masked,
+            detected_language=language.value,
+            detected_script=script.value,
+            **msg_kwargs,
+        )
+    )
+    await record_shipment_event(
+        session,
+        tenant_key_hash=tenant_hash,
+        shipment_id=shipment.id,
+        conversation_id=conv.id,
+        awb=conv.awb,
+        event_type="AUTO_HUMAN_TAKEOVER",
+        actor=EventActor.SYSTEM,
+        summary_masked=f"Auto human takeover triggered for {conv.awb} ({reason})",
+        metadata_masked={
+            "reason": reason,
+            "estimated_cost_inr": float(conv.estimated_cost_inr or 0.0),
+            "max_cost_inr": float(max_cost_inr),
+            "turn_count": conv.turn_count,
+            "max_turns": max_turns,
+        },
+    )
+    await session.flush()
+    return TurnResult(
+        conversation_id=conv.id,
+        awb=conv.awb,
+        fsm_state=conv.fsm_state,
+        outcome_class=conv.outcome_class,
+        handler_mode=conv.handler_mode,
+        active_language=conv.active_language,
+        active_script=conv.active_script,
+        bot_replies=[reply_raw],
+        bot_replies_masked=[reply_masked],
+        auto_human_takeover=True,
+        turn_input_tokens=turn_in_tokens,
+        turn_output_tokens=turn_out_tokens,
+        turn_cost_inr=turn_cost_inr,
+    )
+
+
+async def _queue_outbox_on_tms_error(
+    session: AsyncSession,
+    *,
+    tenant_hash: str,
+    conv: Conversation,
+    shipment: Shipment,
+    language: LanguageCode,
+    action_type: TmsActionType,
+    payload: dict[str, Any],
+    tms_err: TMSError,
+) -> str:
+    """Persist PENDING outbox mutation, switch to HUMAN guard, and return polite queued reply."""
+    import json
+
+    canonical_payload = json.loads(canonical_json(dict(payload)))
+    idempotency_key = build_idempotency_key(
+        tenant_hash,
+        shipment.awb,
+        shipment.ndr_id,
+        action_type,
+        canonical_payload,
+    )
+    err_text = scrub_pii_text(f"{tms_err.code}: {tms_err.message}")[:500]
+    stmt = (
+        pg_insert(TmsMutation)
+        .values(
+            tenant_key_hash=tenant_hash,
+            shipment_id=shipment.id,
+            conversation_id=conv.id,
+            awb=shipment.awb,
+            ndr_id=shipment.ndr_id,
+            action_type=action_type,
+            canonical_payload=canonical_payload,
+            idempotency_key=idempotency_key,
+            status=MutationStatus.PENDING,
+            http_status=tms_err.http_status,
+            attempts=1,
+            last_error=err_text,
+        )
+        .on_conflict_do_update(
+            index_elements=[TmsMutation.idempotency_key],
+            set_={
+                "status": MutationStatus.PENDING,
+                "http_status": tms_err.http_status,
+                "last_error": err_text,
+                "attempts": 1,
+                "updated_at": datetime.now(UTC),
+            },
+        )
+    )
+    await session.execute(stmt)
+    conv.handler_mode = HandlerMode.HUMAN
+    reply_masked = render_tms_outbox_queued(language)
+    await record_shipment_event(
+        session,
+        tenant_key_hash=tenant_hash,
+        shipment_id=shipment.id,
+        conversation_id=conv.id,
+        awb=conv.awb,
+        event_type="TMS_WRITE_QUEUED_OUTBOX",
+        actor=EventActor.SYSTEM,
+        summary_masked=(
+            f"Queued TMS {action_type.value} in outbox for {conv.awb} after {tms_err.code}"
+        ),
+        metadata_masked={
+            "action_type": action_type.value,
+            "idempotency_key_prefix": idempotency_key[:8],
+            "error_code": tms_err.code,
+            "http_status": tms_err.http_status,
+        },
+    )
+    return reply_masked
+
+
 async def handle_customer_message(
     session: AsyncSession,
     tms_client: TMSClient,
@@ -386,8 +542,17 @@ async def handle_customer_message(
     raw_text: str,
     *,
     now_ist: datetime | None = None,
+    max_cost_inr: Decimal | None = None,
+    max_turns: int | None = None,
 ) -> TurnResult:
     """Process one customer turn through PII vault, safety gates, LLM, FSM, and TMS."""
+    settings = get_settings()
+    effective_max_cost_inr = (
+        max_cost_inr if max_cost_inr is not None else settings.max_conversation_cost_inr
+    )
+    effective_max_turns = (
+        max_turns if max_turns is not None else settings.max_conversation_turns
+    )
     tenant_hash = hash_tenant_key(tms_api_key)
     ist_now = now_ist.astimezone(IST) if now_ist and now_ist.tzinfo else (
         now_ist.replace(tzinfo=IST) if now_ist else datetime.now(IST)
@@ -451,15 +616,56 @@ async def handle_customer_message(
 
         # Step C: Deterministic Opt-Out Gate (0 LLM calls)
         if check_deterministic_opt_out(raw_text):
+            brand_ctx = await _load_brand_context(session, shipment.brand_name)
             decision = evaluate_outcome(conv.fsm_state, OutcomeClass.OPT_OUT)
-            await tms_client.execute_mutation(
-                session,
-                tms_api_key,
-                shipment,
-                conv.id,
-                TmsActionType.OPT_OUT,
-                decision.tms_payload or {},
-            )
+            try:
+                await tms_client.execute_mutation(
+                    session,
+                    tms_api_key,
+                    shipment,
+                    conv.id,
+                    TmsActionType.OPT_OUT,
+                    decision.tms_payload or {},
+                )
+            except TMSError as tms_err:
+                reply_masked = await _queue_outbox_on_tms_error(
+                    session,
+                    tenant_hash=tenant_hash,
+                    conv=conv,
+                    shipment=shipment,
+                    language=conv.active_language,
+                    action_type=TmsActionType.OPT_OUT,
+                    payload=decision.tms_payload or {},
+                    tms_err=tms_err,
+                )
+                vault_map = await get_vault_mapping(session, conv.id)
+                reply_raw = rehydrate_from_mapping(reply_masked, vault_map)
+                session.add(
+                    Message(
+                        conversation_id=conv.id,
+                        direction=MessageDirection.OUTBOUND,
+                        sender=MessageSender.BOT,
+                        raw_text=reply_raw,
+                        masked_text=reply_masked,
+                        detected_language=conv.active_language.value,
+                        detected_script=conv.active_script.value,
+                    )
+                )
+                await session.flush()
+                return {
+                    "short_circuit": True,
+                    "result": TurnResult(
+                        conversation_id=conv.id,
+                        awb=conv.awb,
+                        fsm_state=conv.fsm_state,
+                        outcome_class=conv.outcome_class,
+                        handler_mode=conv.handler_mode,
+                        active_language=conv.active_language,
+                        active_script=conv.active_script,
+                        bot_replies=[reply_raw],
+                        bot_replies_masked=[reply_masked],
+                    ),
+                }
             now_utc = datetime.now(UTC)
             conv.fsm_state = decision.next_state
             conv.outcome_class = decision.outcome_class
@@ -510,6 +716,30 @@ async def handle_customer_message(
             }
 
         brand_ctx = await _load_brand_context(session, shipment.brand_name)
+
+        # Pre-LLM cost & message limit gate -> automatic HUMAN takeover
+        cur_cost = Decimal(conv.estimated_cost_inr or Decimal("0.0000"))
+        limit_reason: str | None = None
+        if cur_cost > effective_max_cost_inr:
+            limit_reason = "COST_LIMIT_EXCEEDED"
+        elif effective_max_turns > 0 and conv.turn_count > effective_max_turns:
+            limit_reason = "MESSAGE_LIMIT_EXCEEDED"
+        if limit_reason is not None:
+            takeover_res = await _trigger_auto_human_takeover(
+                session,
+                tenant_hash=tenant_hash,
+                conv=conv,
+                shipment=shipment,
+                brand_ctx=brand_ctx,
+                language=conv.active_language,
+                script=conv.active_script,
+                reason=limit_reason,
+                max_cost_inr=effective_max_cost_inr,
+                max_turns=effective_max_turns,
+                out_created_at=ist_now.astimezone(UTC) if now_ist is not None else None,
+            )
+            return {"short_circuit": True, "result": takeover_res}
+
         history = await _load_masked_history(session, conv.id)
         extract_ctx = ExtractionContext(
             awb=conv.awb,
@@ -611,7 +841,51 @@ async def handle_customer_message(
 
     # ---- STEP D: Structured LLM Extraction (NO DB row lock held!) ----
     extract_ctx: ExtractionContext = p1["extract_ctx"]
-    extraction, extract_usage = await llm_provider.extract_turn(extract_ctx)
+    brand_ctx: BrandContext = p1["brand_ctx"]
+    try:
+        extraction, extract_usage = await llm_provider.extract_turn(extract_ctx)
+    except LLMProviderError as llm_err:
+        logger.warning(
+            "LLM extraction failed; triggering automatic human takeover",
+            extra={"conversation_id": str(conversation_id), "error": str(llm_err)},
+        )
+        async def _llm_fallback_takeover() -> TurnResult:
+            conv = await lock_conversation_for_update(
+                session, tenant_key_hash=tenant_hash, conversation_id=conversation_id
+            )
+            assert conv is not None
+            if conv.handler_mode == HandlerMode.HUMAN or is_terminal_state(conv.fsm_state):
+                return TurnResult(
+                    conversation_id=conv.id,
+                    awb=conv.awb,
+                    fsm_state=conv.fsm_state,
+                    outcome_class=conv.outcome_class,
+                    handler_mode=conv.handler_mode,
+                    active_language=conv.active_language,
+                    active_script=conv.active_script,
+                    bot_replies=[],
+                    bot_replies_masked=[],
+                )
+            shipment = await session.get(Shipment, conv.shipment_id)
+            assert shipment is not None
+            return await _trigger_auto_human_takeover(
+                session,
+                tenant_hash=tenant_hash,
+                conv=conv,
+                shipment=shipment,
+                brand_ctx=brand_ctx,
+                language=conv.active_language,
+                script=conv.active_script,
+                reason="LLM_PROVIDER_ERROR",
+                max_cost_inr=effective_max_cost_inr,
+                max_turns=effective_max_turns,
+                out_created_at=ist_now.astimezone(UTC) if now_ist is not None else None,
+            )
+
+        if session.in_transaction():
+            return await _llm_fallback_takeover()
+        async with session.begin():
+            return await _llm_fallback_takeover()
 
     turn_in_tokens = extract_usage.input_tokens
     turn_out_tokens = extract_usage.output_tokens
@@ -619,7 +893,9 @@ async def handle_customer_message(
 
     target_lang = LanguageCode(extraction.language)
     target_script = _effective_script(raw_text, extraction.script)
-    brand_ctx: BrandContext = p1["brand_ctx"]
+    target_lang, target_script = enforce_supported_language(
+        target_lang, target_script, brand_ctx
+    )
 
     # Quick pre-check after LLM call before any pincode/reply I/O
     async def _check_still_bot() -> bool:
@@ -719,10 +995,16 @@ async def handle_customer_message(
             history=p1["history"],
             latest_customer_message=p1["masked_inbound"],
         )
-        llm_generated_reply, reply_usage = await llm_provider.generate_reply(reply_ctx)
-        turn_in_tokens += reply_usage.input_tokens
-        turn_out_tokens += reply_usage.output_tokens
-        turn_cost_inr = (turn_cost_inr + reply_usage.estimated_cost_inr).quantize(Decimal("0.0001"))
+        try:
+            llm_generated_reply, reply_usage = await llm_provider.generate_reply(reply_ctx)
+            turn_in_tokens += reply_usage.input_tokens
+            turn_out_tokens += reply_usage.output_tokens
+            turn_cost_inr = (turn_cost_inr + reply_usage.estimated_cost_inr).quantize(Decimal("0.0001"))
+        except LLMProviderError as reply_err:
+            logger.warning(
+                "LLM reply generation failed; using deterministic template fallback",
+                extra={"conversation_id": str(conversation_id), "error": str(reply_err)},
+            )
 
     # ---- PHASE 2: Lock, Re-check HUMAN Race, Execute FSM/TMS, Output Guard, Persist ----
     async def _phase2() -> TurnResult:
@@ -762,6 +1044,24 @@ async def handle_customer_message(
             Decimal(conv.estimated_cost_inr or Decimal("0.0000")) + turn_cost_inr
         ).quantize(Decimal("0.0001"))
 
+        if conv.estimated_cost_inr > effective_max_cost_inr:
+            return await _trigger_auto_human_takeover(
+                session,
+                tenant_hash=tenant_hash,
+                conv=conv,
+                shipment=shipment,
+                brand_ctx=brand_ctx,
+                language=target_lang,
+                script=target_script,
+                reason="COST_LIMIT_EXCEEDED",
+                max_cost_inr=effective_max_cost_inr,
+                max_turns=effective_max_turns,
+                turn_in_tokens=turn_in_tokens,
+                turn_out_tokens=turn_out_tokens,
+                turn_cost_inr=turn_cost_inr,
+                out_created_at=ist_now.astimezone(UTC) if now_ist is not None else None,
+            )
+
         tms_action_executed: TmsActionType | None = None
         safety_guard_triggered = False
         reply_masked: str = ""
@@ -790,33 +1090,45 @@ async def handle_customer_message(
         # 2. Explicit Opt-Out Intent -> immediate /opt-out TMS write
         elif extraction.opt_out_intent or extraction.intent == "opt_out":
             decision = evaluate_outcome(conv.fsm_state, OutcomeClass.OPT_OUT)
-            await tms_client.execute_mutation(
-                session,
-                tms_api_key,
-                shipment,
-                conv.id,
-                TmsActionType.OPT_OUT,
-                decision.tms_payload or {},
-            )
-            tms_action_executed = TmsActionType.OPT_OUT
-            now_utc = datetime.now(UTC)
-            conv.fsm_state = decision.next_state
-            conv.outcome_class = decision.outcome_class
-            conv.pending_action = None
-            conv.opted_out_at = now_utc
-            conv.resolved_at = now_utc
-            reply_masked = render_opt_out_confirmation(target_lang)
-            await record_shipment_event(
-                session,
-                tenant_key_hash=tenant_hash,
-                shipment_id=shipment.id,
-                conversation_id=conv.id,
-                awb=conv.awb,
-                event_type="CONVERSATION_OPTED_OUT",
-                actor=EventActor.BOT,
-                summary_masked=f"Processed explicit opt-out intent for {conv.awb}",
-                metadata_masked={"method": "llm_intent", "language": target_lang.value},
-            )
+            try:
+                await tms_client.execute_mutation(
+                    session,
+                    tms_api_key,
+                    shipment,
+                    conv.id,
+                    TmsActionType.OPT_OUT,
+                    decision.tms_payload or {},
+                )
+                tms_action_executed = TmsActionType.OPT_OUT
+                now_utc = datetime.now(UTC)
+                conv.fsm_state = decision.next_state
+                conv.outcome_class = decision.outcome_class
+                conv.pending_action = None
+                conv.opted_out_at = now_utc
+                conv.resolved_at = now_utc
+                reply_masked = render_opt_out_confirmation(target_lang)
+                await record_shipment_event(
+                    session,
+                    tenant_key_hash=tenant_hash,
+                    shipment_id=shipment.id,
+                    conversation_id=conv.id,
+                    awb=conv.awb,
+                    event_type="CONVERSATION_OPTED_OUT",
+                    actor=EventActor.BOT,
+                    summary_masked=f"Processed explicit opt-out intent for {conv.awb}",
+                    metadata_masked={"method": "llm_intent", "language": target_lang.value},
+                )
+            except TMSError as tms_err:
+                reply_masked = await _queue_outbox_on_tms_error(
+                    session,
+                    tenant_hash=tenant_hash,
+                    conv=conv,
+                    shipment=shipment,
+                    language=target_lang,
+                    action_type=TmsActionType.OPT_OUT,
+                    payload=decision.tms_payload or {},
+                    tms_err=tms_err,
+                )
 
         # 3. no_promise / redirect (0 TMS writes, non-terminal)
         elif llm_reply_directive == "no_promise":
@@ -951,6 +1263,17 @@ async def handle_customer_message(
                         actor=EventActor.TMS,
                         summary_masked=f"TMS conflict on {conv.awb}; escalated to Ops",
                         metadata_masked={"action": action_name},
+                    )
+                except TMSError as tms_err:
+                    reply_masked = await _queue_outbox_on_tms_error(
+                        session,
+                        tenant_hash=tenant_hash,
+                        conv=conv,
+                        shipment=shipment,
+                        language=target_lang,
+                        action_type=decision.tms_action,
+                        payload=decision.tms_payload,
+                        tms_err=tms_err,
                     )
             else:
                 # Mid-confirmation edit or clarification while in AWAITING_CONFIRMATION
@@ -1227,19 +1550,8 @@ async def _process_action_collection(
 
     if desired_intent == "rto":
         reason = (extraction.rto_reason or pending.get("reason") or "Customer confirmed return").strip()
-        already_family_checked = bool(
-            pending.get("family_checked")
-            or extraction.rto_reason == "family_did_not_order"
-        )
-        if shipment.failure_reason == FailureReason.CUSTOMER_REFUSED and not already_family_checked:
-            conv.fsm_state = FsmState.COLLECTING_DETAILS
-            conv.pending_action = {
-                "action": "rto_family_check",
-                "family_checked": True,
-                "reason": reason,
-            }
-            return render_family_check_before_rto(target_lang)
-
+        # Opening message for CUSTOMER_REFUSED already asks about family members; proceed
+        # straight to explicit confirmation so 2-turn RTO flows complete without looping.
         new_pending = {
             "action": "rto",
             "reason": reason,
@@ -1388,11 +1700,15 @@ class ConversationOrchestrator:
         pincode_service: PincodeService,
         llm_provider: LLMProvider,
         now_provider: Callable[[], datetime] | None = None,
+        max_cost_inr: Decimal | None = None,
+        max_turns: int | None = None,
     ) -> None:
         self.tms_client = tms_client
         self.pincode_service = pincode_service
         self.llm_provider = llm_provider
         self.now_provider = now_provider
+        self.max_cost_inr = max_cost_inr
+        self.max_turns = max_turns
 
     async def start_conversation(
         self,
@@ -1425,6 +1741,8 @@ class ConversationOrchestrator:
             conversation_id,
             raw_text,
             now_ist=effective_now,
+            max_cost_inr=self.max_cost_inr,
+            max_turns=self.max_turns,
         )
 
     async def send_no_reply_reminder(

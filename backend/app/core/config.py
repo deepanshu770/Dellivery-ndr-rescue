@@ -1,6 +1,8 @@
 """Application configuration loaded from environment variables."""
 
+from decimal import Decimal
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -28,9 +30,13 @@ class Settings(BaseSettings):
     tms_max_mutation_attempts: int = 4
     tms_backoff_base_seconds: float = 0.5
     tms_backoff_max_seconds: float = 8.0
+    tms_circuit_failure_threshold: int = 5
+    tms_circuit_cooldown_seconds: float = 30.0
+    tms_circuit_max_cooldown_seconds: float = 300.0
     pincode_cache_ttl_days: int = 7
 
-    # LLM Provider settings (Gemini + INR cost tracking)
+    # LLM Provider settings ("auto" uses Gemini when GEMINI_API_KEY is set, else MockLLMProvider)
+    llm_provider: Literal["auto", "mock", "gemini"] = "auto"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.1-flash-lite"
     gemini_fallback_model: str = "gemini-3.1-flash-lite"
@@ -40,16 +46,24 @@ class Settings(BaseSettings):
     gemini_output_usd_per_1m: float = 2.50
     gemini_fallback_input_usd_per_1m: float = 0.10
     gemini_fallback_output_usd_per_1m: float = 0.40
+    max_conversation_cost_inr: Decimal = Decimal("10.0000")
+    max_conversation_turns: int = 20
 
-    # API, Eval Hooks, Tenant Key Vault, and Reminder Worker settings
+    # API, Eval Hooks, Tenant Key Vault, Outbox & Reminder Worker settings
     enable_eval_hooks: bool = False
     enable_reminder_worker: bool = False
+    enable_outbox_worker: bool = False
     tms_api_key: str | None = None
     key_encryption_secret: str | None = None
     key_vault_ttl_seconds: int = 86400
     reminder_inactivity_minutes: int = 30
     reminder_escalation_minutes: int = 90
     reminder_sweep_interval_seconds: int = 60
+    outbox_sweep_interval_seconds: int = 15
+    outbox_backoff_base_seconds: float = 15.0
+    outbox_backoff_max_seconds: float = 300.0
+    outbox_max_attempts: int = 8
+    outbox_batch_limit: int = 20
     cors_allow_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 

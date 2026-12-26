@@ -17,7 +17,9 @@ from app.core.logging import get_logger
 from app.core.security import canonical_json, hash_tenant_key, scrub_pii_text
 from app.domain.enums import EventActor, MutationStatus, TmsActionType
 from app.domain.idempotency import build_idempotency_key
+from app.integrations.tms.circuit_breaker import CircuitState, TMSCircuitBreaker
 from app.integrations.tms.errors import (
+    TMSCircuitOpenError,
     TMSError,
     TMSRateLimitError,
     TMSTransportError,
@@ -84,10 +86,16 @@ class TMSClient:
         backoff_max_seconds: float | None = None,
         sleeper: Callable[[float], Awaitable[None]] | None = None,
         rng: random.Random | None = None,
+        circuit_breaker: TMSCircuitBreaker | None = None,
     ) -> None:
         settings = get_settings()
         self.base_url = (base_url or settings.tms_base_url).rstrip("/")
         self.rate_limiter = rate_limiter or TenantRateLimiter()
+        self.circuit_breaker = circuit_breaker or TMSCircuitBreaker(
+            failure_threshold=settings.tms_circuit_failure_threshold,
+            cooldown_seconds=settings.tms_circuit_cooldown_seconds,
+            max_cooldown_seconds=settings.tms_circuit_max_cooldown_seconds,
+        )
         self.max_read_attempts = (
             max_read_attempts if max_read_attempts is not None else settings.tms_max_read_attempts
         )
@@ -385,6 +393,8 @@ class TMSClient:
         endpoint = _ACTION_ENDPOINTS[action].format(awb=shipment.awb)
         max_attempts = max(1, self.max_mutation_attempts)
 
+        self.circuit_breaker.before_call()
+
         for attempt in range(1, max_attempts + 1):
             mutation.attempts += 1
             mutation.status = MutationStatus.SENT
@@ -400,6 +410,7 @@ class TMSClient:
                     extra_headers={"Idempotency-Key": idempotency_key},
                 )
             except TMSTransportError as exc:
+                self.circuit_breaker.record_upstream_failure()
                 mutation.http_status = None
                 mutation.last_error = scrub_pii_text(f"{exc.code}: {exc.message}")[:500]
                 await session.flush()
@@ -419,13 +430,15 @@ class TMSClient:
                     max_attempts=max_attempts,
                 )
                 if reconciled_result is not None:
+                    self.circuit_breaker.record_success()
                     return reconciled_result
-                if attempt >= max_attempts:
+                if attempt >= max_attempts or self.circuit_breaker.is_open:
                     raise
                 await self._sleeper(self._compute_backoff(attempt))
                 continue
 
             if 200 <= response.status_code < 300:
+                self.circuit_breaker.record_success()
                 idempotent_replay = (
                     response.headers.get("idempotent-replay", "").strip().lower() == "true"
                 )
@@ -514,6 +527,7 @@ class TMSClient:
                 raise err
 
             # Retryable 5xx: read live shipment state BEFORE retrying POST (lost-response defense)
+            self.circuit_breaker.record_upstream_failure()
             await session.flush()
             reconciled_result = await self._try_reconcile(
                 session=session,
@@ -530,8 +544,9 @@ class TMSClient:
                 max_attempts=max_attempts,
             )
             if reconciled_result is not None:
+                self.circuit_breaker.record_success()
                 return reconciled_result
-            if attempt >= max_attempts:
+            if attempt >= max_attempts or self.circuit_breaker.is_open:
                 raise err
             await self._sleeper(self._compute_backoff(attempt))
 
@@ -604,3 +619,158 @@ class TMSClient:
             reconciled=True,
             response_json=live_shipment,
         )
+
+    async def replay_single_mutation(
+        self,
+        session: AsyncSession,
+        tms_api_key: str,
+        shipment: Shipment,
+        mutation: TmsMutation,
+        *,
+        priority: Priority = Priority.LOW,
+    ) -> MutationExecutionResult:
+        """Perform one circuit-breaker-guarded reconcile-or-POST attempt for an outbox row."""
+        tenant_hash = hash_tenant_key(tms_api_key)
+        action = mutation.action_type
+        canonical_payload = dict(mutation.canonical_payload or {})
+        idempotency_key = mutation.idempotency_key
+
+        if mutation.status in (MutationStatus.CONFIRMED, MutationStatus.RECONCILED):
+            return MutationExecutionResult(
+                mutation=mutation,
+                idempotency_key=idempotency_key,
+                status=mutation.status,
+                idempotent_replay=mutation.idempotent_replay,
+                short_circuited=True,
+                reconciled=(mutation.status == MutationStatus.RECONCILED),
+                response_json=None,
+            )
+
+        self.circuit_breaker.before_call()
+
+        # Reconcile first before issuing another POST in case an earlier attempt landed.
+        reconciled = await self._try_reconcile(
+            session=session,
+            tms_api_key=tms_api_key,
+            tenant_hash=tenant_hash,
+            shipment=shipment,
+            conversation_id=mutation.conversation_id,
+            mutation=mutation,
+            action=action,
+            canonical_payload=canonical_payload,
+            idempotency_key=idempotency_key,
+            original_error=TMSUpstreamError("OUTBOX_PROBE", "Outbox reconciliation check", http_status=500),
+            attempt=1,
+            max_attempts=2,
+        )
+        if reconciled is not None:
+            self.circuit_breaker.record_success()
+            return reconciled
+
+        endpoint = _ACTION_ENDPOINTS[action].format(awb=shipment.awb)
+        mutation.attempts += 1
+        mutation.status = MutationStatus.SENT
+        await session.flush()
+
+        try:
+            response = await self._send_request(
+                method="POST",
+                path=endpoint,
+                tms_api_key=tms_api_key,
+                priority=priority,
+                json_body=canonical_payload,
+                extra_headers={"Idempotency-Key": idempotency_key},
+            )
+        except TMSTransportError as exc:
+            self.circuit_breaker.record_upstream_failure()
+            mutation.status = MutationStatus.PENDING
+            mutation.http_status = None
+            mutation.last_error = scrub_pii_text(f"{exc.code}: {exc.message}")[:500]
+            await session.flush()
+            raise
+
+        if 200 <= response.status_code < 300:
+            self.circuit_breaker.record_success()
+            idempotent_replay = (
+                response.headers.get("idempotent-replay", "").strip().lower() == "true"
+            )
+            resp_json = response.json()
+            mutation.status = MutationStatus.CONFIRMED
+            mutation.http_status = response.status_code
+            mutation.idempotent_replay = idempotent_replay
+            mutation.last_error = None
+            if isinstance(resp_json, dict) and "status" in resp_json:
+                apply_live_shipment_to_model(shipment, resp_json)
+            else:
+                live = await self.get_shipment(tms_api_key, shipment.awb, priority=priority)
+                apply_live_shipment_to_model(shipment, live)
+            await record_shipment_event(
+                session,
+                tenant_key_hash=tenant_hash,
+                shipment_id=shipment.id,
+                conversation_id=mutation.conversation_id,
+                awb=shipment.awb,
+                event_type="TMS_WRITE_CONFIRMED",
+                actor=EventActor.TMS,
+                summary_masked=f"TMS outbox {action.value} confirmed for {shipment.awb} (replay={idempotent_replay})",
+                metadata_masked={
+                    "action_type": action.value,
+                    "idempotency_key_prefix": idempotency_key[:8],
+                    "http_status": response.status_code,
+                    "attempts": mutation.attempts,
+                    "idempotent_replay": idempotent_replay,
+                    "from_outbox": True,
+                },
+            )
+            await session.flush()
+            return MutationExecutionResult(
+                mutation=mutation,
+                idempotency_key=idempotency_key,
+                status=MutationStatus.CONFIRMED,
+                idempotent_replay=idempotent_replay,
+                short_circuited=False,
+                reconciled=False,
+                response_json=resp_json if isinstance(resp_json, dict) else None,
+            )
+
+        err = parse_tms_error(response)
+        mutation.http_status = response.status_code
+        mutation.last_error = scrub_pii_text(f"{err.code}: {err.message}")[:500]
+
+        if isinstance(err, TMSRateLimitError):
+            delay = (
+                err.retry_after_seconds
+                if err.retry_after_seconds is not None
+                else self._compute_backoff(mutation.attempts)
+            )
+            self.rate_limiter.notify_rate_limited(tenant_hash, delay)
+            mutation.status = MutationStatus.PENDING
+            await session.flush()
+            raise err
+
+        if not err.retryable:
+            mutation.status = MutationStatus.FAILED_TERMINAL
+            await record_shipment_event(
+                session,
+                tenant_key_hash=tenant_hash,
+                shipment_id=shipment.id,
+                conversation_id=mutation.conversation_id,
+                awb=shipment.awb,
+                event_type="TMS_WRITE_FAILED",
+                actor=EventActor.TMS,
+                summary_masked=f"TMS outbox {action.value} failed terminally ({err.code}) for {shipment.awb}",
+                metadata_masked={
+                    "action_type": action.value,
+                    "idempotency_key_prefix": idempotency_key[:8],
+                    "http_status": err.http_status,
+                    "error_code": err.code,
+                    "attempts": mutation.attempts,
+                },
+            )
+            await session.flush()
+            raise err
+
+        self.circuit_breaker.record_upstream_failure()
+        mutation.status = MutationStatus.PENDING
+        await session.flush()
+        raise err
